@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Vaklijn: de digitale telefoniste voor vakmensen. Neemt op als jij aan het werk bent, noteert alles en mailt het direct naar je. Eerste maand gratis.">
+<title>Vaklijn – digitale telefoniste voor vakmensen</title>
+<meta name="format-detection" content="telephone=no, address=no">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Manrope:wght@400;500;600;700&display=swap">
+<style>
+/* Rustige, zakelijke folder: veel wit, één navy accent, warme koperkleur voor details. */
+:root {
+  --bg: #f7f6f2; --vlak: #ffffff; --inkt: #14202f; --zacht: #5b6574; --lijn: #e4e1d8;
+  --navy: #1b355f; --navy-zacht: #e9eef6; --koper: #b0682a; --koper-zacht: #f6ece2;
+  --rood: #b3261e; --rood-zacht: #fbeae8;
+  --knop: #1b355f; --knop-tekst: #ffffff; --bel: #1b355f; --bel-tekst: #ffffff;
+  --kop: "Fraunces", Georgia, "Times New Roman", serif;
+  --tekst: "Manrope", -apple-system, "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #10151d; --vlak: #171e29; --inkt: #edf0f5; --zacht: #a2abb8; --lijn: #283242;
+  --navy: #9db7e3; --navy-zacht: #1c2638; --koper: #e0a06a; --koper-zacht: #2f2218;
+  --rood: #ff8f87; --rood-zacht: #3a1d1b; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #10151d; --vlak: #171e29; --inkt: #edf0f5; --zacht: #a2abb8; --lijn: #283242;
+  --navy: #9db7e3; --navy-zacht: #1c2638; --koper: #e0a06a; --koper-zacht: #2f2218;
+  --rood: #ff8f87; --rood-zacht: #3a1d1b; color-scheme: dark }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+img { max-width: 100%; }
+/* iPhone maakt van nummers en adressen zelf blauwe links: die nemen hier gewoon de tekstkleur over. */
+a[href^="tel"], a[x-apple-data-detectors], .mail a, .bel a { color: inherit !important; text-decoration: none !important; font: inherit !important; }
+body { background: var(--bg); color: var(--inkt); font: 17px/1.6 var(--tekst); margin: 0;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 56px;
+  -webkit-font-smoothing: antialiased; }
+.wrap { max-width: 680px; margin: 0 auto; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+h1 { font: 600 clamp(36px, 8.5vw, 54px)/1.05 var(--kop); letter-spacing: -0.02em; }
+h2 { font: 600 clamp(26px, 5.5vw, 32px)/1.15 var(--kop); letter-spacing: -0.01em; }
+h3 { font: 700 17px/1.35 var(--tekst); }
+p { margin: 0; }
+.zacht { color: var(--zacht); }
+.oog { font: 700 12px var(--tekst); letter-spacing: .14em; text-transform: uppercase; color: var(--koper); }
+
+/* kop */
+.balk { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 22px 0 0; }
+.merk { display: flex; align-items: center; gap: 10px; font: 600 24px var(--kop); letter-spacing: -0.01em; color: var(--inkt); }
+.merk svg { width: 30px; height: 30px; flex: none; }
+.balk small { color: var(--zacht); font-size: 13.5px; text-align: right; }
+
+.held { padding: 56px 0 8px; display: grid; gap: 18px; }
+.held p.lead { font-size: 19px; color: var(--zacht); max-width: 34em; }
+.live { display: inline-flex; align-items: center; gap: 10px; justify-self: start; background: var(--vlak); border: 1px solid var(--lijn); border-radius: 999px; padding: 8px 16px 8px 12px; font-weight: 600; font-size: 15px; }
+.stip { width: 9px; height: 9px; border-radius: 50%; background: #2e9d63; box-shadow: 0 0 0 4px rgba(46,157,99,.18); }
+.feiten { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--lijn); border-bottom: 1px solid var(--lijn); margin-top: 18px; }
+.feiten div { padding: 16px 10px 16px 0; }
+.feiten div + div { padding-left: 14px; border-left: 1px solid var(--lijn); }
+.feiten b { display: block; font: 600 22px var(--kop); color: var(--navy); }
+.feiten span { font-size: 13.5px; color: var(--zacht); line-height: 1.35; display: block; }
+
+section { padding-top: 64px; display: grid; gap: 22px; }
+.sectiekop { display: grid; gap: 8px; }
+
+/* stappen */
+.stappen { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.stappen li { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 18px; padding: 18px 0; border-top: 1px solid var(--lijn); }
+.stappen li:last-child { border-bottom: 1px solid var(--lijn); }
+.stappen .ic { width: 48px; height: 48px; border-radius: 12px; background: var(--navy-zacht); display: grid; place-items: center; }
+.stappen .ic svg { width: 24px; height: 24px; stroke: var(--navy); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.stappen p { color: var(--zacht); font-size: 15.5px; margin-top: 2px; }
+
+/* voorbeeldmail */
+.toestel { background: var(--navy-zacht); border-radius: 24px; padding: 28px 18px; display: grid; justify-items: center; }
+.mail { width: 100%; max-width: 380px; background: #ffffff; color: #14202f; border-radius: 14px; overflow: hidden; box-shadow: 0 1px 2px rgba(20,32,47,.06), 0 12px 32px rgba(20,32,47,.10); }
+.mail .kopregel { display: flex; justify-content: space-between; gap: 8px; padding: 12px 18px; border-bottom: 1px solid #ece9e1; font-size: 12.5px; color: #6b7480; }
+.mail .streep { height: 5px; background: #1b355f; }
+.mail .binnen { padding: 18px 20px 22px; display: grid; gap: 12px; }
+.mail .soort { font: 700 11.5px var(--tekst); letter-spacing: .1em; text-transform: uppercase; color: #1b355f; }
+.mail .naam { font: 600 26px/1.1 var(--kop); color: #14202f; }
+.mail .bel { background: var(--bel); color: var(--bel-tekst); display: flex; justify-content: center; align-items: center; gap: 8px; text-align: center; font-weight: 700; font-size: 16px; padding: 13px; border-radius: 10px; letter-spacing: .01em; }
+.mail dl { display: grid; grid-template-columns: 84px minmax(0, 1fr); margin: 0; font-size: 15px; }
+.mail dt, .mail dd { margin: 0; padding: 9px 0; border-top: 1px solid #ece9e1; }
+.mail dt { color: #6b7480; }
+.toestel .onder { margin-top: 14px; font-size: 14px; color: var(--zacht); text-align: center; max-width: 380px; }
+
+/* voordelen */
+.raster { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1px; background: var(--lijn); border: 1px solid var(--lijn); border-radius: 18px; overflow: hidden; }
+.raster div { background: var(--vlak); padding: 20px; display: grid; gap: 6px; align-content: start; }
+.raster p { color: var(--zacht); font-size: 15.5px; }
+.raster .spoed h3 { color: var(--rood); }
+
+.vakken { display: flex; flex-wrap: wrap; gap: 8px; }
+.vakken span { border: 1px solid var(--lijn); background: var(--vlak); border-radius: 999px; padding: 7px 14px; font-size: 15px; font-weight: 600; }
+
+/* prijs */
+.prijs { background: var(--vlak); border: 1px solid var(--lijn); border-radius: 22px; padding: 28px 24px; display: grid; gap: 18px; }
+.prijs .bedrag { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.prijs .bedrag b { font: 600 52px/1 var(--kop); color: var(--navy); font-variant-numeric: tabular-nums; }
+.prijs .bedrag span { color: var(--zacht); }
+.vink { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.vink li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; }
+.vink svg { width: 20px; height: 20px; margin-top: 3px; stroke: var(--koper); fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.lint { background: var(--koper-zacht); color: var(--inkt); border-radius: 12px; padding: 12px 16px; font-weight: 600; font-size: 15.5px; }
+
+/* starten */
+.start { counter-reset: n; list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.start li { counter-increment: n; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 14px; }
+.start li::before { content: counter(n); width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid var(--koper); color: var(--koper); font: 600 16px var(--kop); display: grid; place-items: center; }
+.start p { color: var(--zacht); font-size: 15.5px; }
+
+/* vragen */
+.vragen { border-top: 1px solid var(--lijn); }
+.vraag { border-bottom: 1px solid var(--lijn); }
+.vraag summary { padding: 18px 0; font-weight: 700; cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.vraag summary::-webkit-details-marker { display: none; }
+.vraag summary::after { content: ""; width: 10px; height: 10px; flex: none; border-right: 2px solid var(--koper); border-bottom: 2px solid var(--koper); transform: rotate(45deg) translateY(-3px); }
+.vraag[open] summary::after { transform: rotate(-135deg) translateY(-2px); }
+.vraag summary:focus-visible { outline: 2px solid var(--koper); outline-offset: 4px; border-radius: 4px; }
+.vraag p { padding: 0 0 18px; color: var(--zacht); }
+
+.slot { margin-top: 64px; background: var(--knop); color: var(--knop-tekst); border-radius: 22px; padding: 32px 24px; display: grid; gap: 12px; }
+.slot h2 { color: var(--knop-tekst); }
+.slot p { opacity: .85; }
+.slot .wie { margin-top: 6px; font-weight: 700; opacity: 1; }
+.contact { margin-top: 10px; display: grid; gap: 10px; }
+.crij { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "l k" "w k"; align-items: center; column-gap: 12px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); border-radius: 14px; padding: 12px 14px; }
+.clabel { grid-area: l; font-size: 12.5px; letter-spacing: .06em; text-transform: uppercase; opacity: .75; }
+.cwaarde { grid-area: w; font-size: 18px; font-weight: 700; user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; min-width: 0; }
+#c-mail { font-size: clamp(14px, 4vw, 18px); overflow-wrap: normal; white-space: nowrap; }
+.kopie { grid-area: k; font: 700 14px var(--tekst); color: #1b355f; background: #ffffff; border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer; }
+.kopie:focus-visible, .wa:focus-visible { outline: 2px solid #f0b47e; outline-offset: 2px; }
+.wa { display: block; text-align: center; background: #25a85a; color: #ffffff !important; text-decoration: none; font-weight: 700; padding: 14px; border-radius: 12px; }
+.juri { padding-top: 40px; display: grid; gap: 12px; }
+.juri h1 { font-size: clamp(30px, 7vw, 42px); }
+.juri h2 { font: 700 18px/1.35 var(--tekst); margin-top: 18px; }
+.juri p, .juri li { color: var(--inkt); font-size: 16px; }
+.juri ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+.terug { color: var(--navy); font-weight: 700; text-decoration: none; }
+footer a { color: var(--zacht); }
+footer { margin-top: 28px; line-height: 1.9; font-size: 13px; color: var(--zacht); text-align: center; }
+
+@media (max-width: 460px) {
+  .feiten b { font-size: 19px; }
+  .balk small { display: none; }
+}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="balk">
+    <div class="merk">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--navy)"/><path d="M11 9.5c1.4 0 2.8 3.4 2.8 4.8 0 1.2-2 1.7-2 2.6.7 2.6 3.9 5.8 6.5 6.5.9 0 1.4-2 2.6-2 1.4 0 4.8 1.4 4.8 2.8s-2.2 3.8-4.2 3.8C14.7 28 4 17.3 4 10.5 4 8.6 6.6 6.5 8.6 6.5" fill="none" stroke="var(--bg)" stroke-width="2" stroke-linecap="round" transform="translate(1 -1) scale(.92)"/><circle cx="24" cy="9" r="3" fill="var(--koper)"/></svg>
+      Vaklijn
+    </div>
+    <small>De digitale telefoniste<br>voor vakmensen</small>
+  </header>
+  <main id="home">
+
+  <div class="held">
+    <span class="oog">Voor vakmensen die geen klant willen missen</span>
+    <h1>Jij werkt.<br>Vaklijn neemt op.</h1>
+    <p class="lead">Sta je op een dak of onder een gootsteen? Vaklijn beantwoordt je telefoon vriendelijk in het Nederlands, noteert wat de klant nodig heeft en mailt het direct naar je.</p>
+    <p class="live"><span class="stip" aria-hidden="true"></span>Vandaag aanmelden is vandaag live</p>
+    <div class="feiten">
+      <div><b>24/7</b><span>bereikbaar, ook 's avonds en in het weekend</span></div>
+      <div><b>Vandaag</b><span>al live, na één kort gesprek</span></div>
+      <div><b>1 maand</b><span>gratis proberen</span></div>
+    </div>
+  </div>
+
+  <section aria-labelledby="hoe">
+    <div class="sectiekop"><span class="oog">Hoe het werkt</span><h2 id="hoe">Zo gaat een telefoontje</h2></div>
+    <ol class="stappen">
+      <li><span class="ic"><svg viewBox="0 0 24 24"><path d="M6.6 3.5c1 0 2.1 2.6 2.1 3.6 0 .9-1.5 1.3-1.5 2 .5 2 3 4.4 5 5 .7 0 1.1-1.5 2-1.5 1 0 3.6 1.1 3.6 2.1s-1.6 2.8-3.1 2.8C9.6 17.5 3.5 11.4 3.5 6.6c0-1.5 1.8-3.1 3.1-3.1z"/></svg></span>
+        <div><h3>Een klant belt je eigen nummer</h3><p>Je houdt je nummer. Neem je niet op, dan gaat het gesprek vanzelf naar Vaklijn.</p></div></li>
+      <li><span class="ic"><svg viewBox="0 0 24 24"><path d="M4 13v-1a8 8 0 0 1 16 0v1"/><rect x="3" y="13" width="4" height="6" rx="1.5"/><rect x="17" y="13" width="4" height="6" rx="1.5"/><path d="M19 19c0 1.5-2 2.5-5 2.5"/></svg></span>
+        <div><h3>Vaklijn neemt op</h3><p>Ze vraagt wat er aan de hand is, de naam, het adres en het terugbelnummer. Het adres controleert ze meteen.</p></div></li>
+      <li><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4"/><circle cx="12" cy="16.5" r=".6" fill="var(--navy)"/></svg></span>
+        <div><h3>Spoed? Dan direct naar jou</h3><p>Bij bijvoorbeeld gaslucht of een lekkage die niet stopt, geeft ze eerst veiligheidsadvies en verbindt ze de beller door naar je 06.</p></div></li>
+      <li><span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6l8.5 7 8.5-7"/></svg></span>
+        <div><h3>Jij krijgt een duidelijke mail</h3><p>Naam, adres, probleem en één knop om terug te bellen. Je ziet in tien seconden wat er moet gebeuren.</p></div></li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="mailkop">
+    <div class="sectiekop"><span class="oog">Voorbeeld</span><h2 id="mailkop">Dit krijg je in je mail</h2></div>
+    <div class="toestel">
+      <div class="mail" aria-label="Voorbeeldmail">
+        <div class="kopregel"><span>Van: Vaklijn</span><span>09:41</span></div>
+        <div class="streep"></div>
+        <div class="binnen">
+          <span class="soort">Bel terug</span>
+          <span class="naam">Jan Bakker</span>
+          <div class="bel"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6.6 3.5c1 0 2.1 2.6 2.1 3.6 0 .9-1.5 1.3-1.5 2 .5 2 3 4.4 5 5 .7 0 1.1-1.5 2-1.5 1 0 3.6 1.1 3.6 2.1s-1.6 2.8-3.1 2.8C9.6 17.5 3.5 11.4 3.5 6.6c0-1.5 1.8-3.1 3.1-3.1z" fill="currentColor"/></svg>06 1234 5678</div>
+          <dl>
+            <dt>Wanneer</dt><dd>Liefst deze week, 's ochtends</dd>
+            <dt>Adres</dt><dd>Brandeweijer 12, 6041 AB Roermond</dd>
+            <dt>Probleem</dt><dd>Keukenkraan druppelt al een week</dd>
+          </dl>
+        </div>
+      </div>
+      <p class="onder">Bij spoed is de mail rood en staat bovenaan: bel direct terug.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="krijg">
+    <div class="sectiekop"><span class="oog">Wat je krijgt</span><h2 id="krijg">Een receptioniste, zonder personeel</h2></div>
+    <div class="raster">
+      <div><h3>Altijd opgenomen</h3><p>Ook als je aan het werk bent, rijdt of al thuis bent.</p></div>
+      <div class="spoed"><h3>Spoed gaat voor</h3><p>Ze weet per vak wat spoed is en verbindt die bellers direct door.</p></div>
+      <div><h3>Adres klopt altijd</h3><p>Ze zoekt postcode en huisnummer op, dus je rijdt nooit naar de verkeerde straat.</p></div>
+      <div><h3>Afspraken in je agenda</h3><p>Als je dat wilt, plant ze alleen op tijden dat je vrij bent. Wil je liever zelf plannen, dan kan dat ook.</p></div>
+      <div><h3>Maandoverzicht</h3><p>Elke maand een mail met hoeveel klanten er belden.</p></div>
+      <div><h3>Netjes en eerlijk</h3><p>Ze noemt geen prijzen die jij niet hebt opgegeven en geeft geen vakadvies.</p></div>
+    </div>
+    <div class="vakken" aria-label="Voor deze vakken">
+      <span>Installateurs</span><span>Loodgieters</span><span>Elektriciens</span><span>Dakdekkers</span><span>Schilders</span><span>Timmerlieden</span><span>Hoveniers</span>
+    </div>
+  </section>
+
+  <section aria-labelledby="prijskop">
+    <div class="sectiekop"><span class="oog">Prijs</span><h2 id="prijskop">Eén vast bedrag, alles inbegrepen</h2></div>
+    <div class="prijs">
+      <div class="bedrag"><b>€ 99</b><span>per maand</span></div>
+      <p class="zacht" style="margin-top:-8px">Dat is nog geen € 3,30 per dag. Eén extra klus per maand en hij is terugverdiend.</p>
+      <ul class="vink">
+        <li><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Onbeperkt opnemen, dag en nacht</span></li>
+        <li><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Spoed direct doorverbonden naar je 06</span></li>
+        <li><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Een mail na elk gesprek</span></li>
+        <li><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Wij stellen alles voor je in, dezelfde dag nog</span></li>
+      </ul>
+      <p class="lint">Eerste maand gratis. Daarna maandelijks opzegbaar, zonder contract.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="startkop">
+    <div class="sectiekop"><span class="oog">Starten</span><h2 id="startkop">Vandaag nog live, in drie stappen</h2></div>
+    <ol class="start">
+      <li><div><h3>Je geeft je gegevens door</h3><p>Je bedrijfsnaam, je vak, je plaats, je e-mail en je 06. Meer is het niet.</p></div></li>
+      <li><div><h3>Wij zetten Vaklijn voor je klaar</h3><p>Afgestemd op jouw vak en jouw werkgebied. Meestal binnen een uur klaar.</p></div></li>
+      <li><div><h3>Je zet één keer je telefoon door</h3><p>Je krijgt van ons één code. Die typ je in je telefoon, alsof je belt. Vanaf dat moment mis je geen klant meer.</p></div></li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="vraagkop">
+    <div class="sectiekop"><span class="oog">Vragen</span><h2 id="vraagkop">Veelgestelde vragen</h2></div>
+    <div class="vragen">
+      <details class="vraag"><summary>Hoort de klant dat het geen mens is?</summary><p>Ze klinkt als een vriendelijke Nederlandse receptioniste. Vraagt iemand ernaar, dan zegt ze eerlijk dat ze een digitale assistent is.</p></details>
+      <details class="vraag"><summary>Moet ik Google Agenda hebben?</summary><p>Nee. Standaard krijg je een mail en bel je de klant zelf terug om een tijd te kiezen. Wil je dat Vaklijn ook afspraken plant, dan krijg je een agenda die je op je eigen telefoon zet.</p></details>
+      <details class="vraag"><summary>Wat als ze iets niet verstaat?</summary><p>Dan vraagt ze het nog een keer. Lukt het dan nog niet, dan noteert ze wat ze heeft en krijg je een mail om terug te bellen.</p></details>
+      <details class="vraag"><summary>Noemt ze prijzen?</summary><p>Alleen je voorrijkosten, als je die opgeeft. Andere bedragen bespreek je zelf met de klant.</p></details>
+      <details class="vraag"><summary>Kan ik stoppen wanneer ik wil?</summary><p>Ja. Eén bericht is genoeg. Je krijgt dan een code om het doorschakelen weer uit te zetten.</p></details>
+    </div>
+  </section>
+
+  <div class="slot">
+    <span class="oog" style="color:#f0b47e">Probeer het zelf</span>
+    <h2>Vandaag starten, de eerste maand gratis</h2>
+    <p>Bel de demo en hoor zelf hoe Vaklijn opneemt. Bevalt het, dan staat Vaklijn vandaag nog voor je klaar. Geen contract, geen opstartkosten.</p>
+    <p class="wie">Rayan Kadiri · Vaklijn · Roermond</p>
+    <div class="contact">
+      <div class="crij"><span class="clabel">Bellen of WhatsApp</span><span class="cwaarde" id="c-tel">06 45 22 77 79</span><button type="button" class="kopie" data-kopie="0645227779">Kopieer</button></div>
+      <div class="crij"><span class="clabel">E-mail</span><span class="cwaarde" id="c-mail">info.vaklijn@gmail.com</span><button type="button" class="kopie" data-kopie="info.vaklijn@gmail.com">Kopieer</button></div>
+      <a class="wa" href="https://wa.me/31645227779?text=Hoi%20Rayan%2C%20ik%20wil%20Vaklijn%20graag%20een%20maand%20gratis%20proberen." target="_blank" rel="noopener">Stuur een WhatsApp</a>
+    </div>
+  </div>
+  </main>
+
+  <article class="juri" id="voorwaarden" hidden>
+    <a class="terug" href="#">← Terug naar Vaklijn</a>
+    <span class="oog">Vaklijn</span>
+    <h1>Algemene voorwaarden</h1>
+    <p class="zacht">Versie december 2026</p>
+
+    <h2>1. Wie wij zijn</h2>
+    <p>Vaklijn is een dienst van Rayan Kadiri, Roermond. E-mail: info.vaklijn@gmail.com. Telefoon: 06 45 22 77 79. KvK-nummer: volgt.</p>
+
+    <h2>2. Wat Vaklijn doet</h2>
+    <p>Vaklijn neemt de telefoon op voor jouw bedrijf als jij niet opneemt. Een digitale assistent noteert naam, telefoonnummer, adres en vraag van de beller en stuurt dat per e-mail naar jou. Als je dat kiest, plant Vaklijn ook afspraken in een agenda. Bij spoed verbindt Vaklijn de beller door naar je 06-nummer.</p>
+
+    <h2>3. Proefmaand, prijs en betalen</h2>
+    <ul>
+      <li>De eerste maand is gratis. Na de proefmaand stopt Vaklijn vanzelf, tenzij je laat weten dat je door wilt.</li>
+      <li>Daarna kost Vaklijn € 99 per maand. Je betaalt vooraf, per maand.</li>
+      <li>Betaal je niet op tijd, dan mogen wij Vaklijn op pauze zetten tot er betaald is.</li>
+      <li>Een prijswijziging melden we minstens één maand van tevoren. Je mag dan opzeggen.</li>
+    </ul>
+
+    <h2>4. Opzeggen</h2>
+    <p>Je kunt elke maand opzeggen met één bericht via WhatsApp of e-mail. Vaklijn stopt aan het einde van de maand waarvoor je hebt betaald. Je krijgt een code om het doorschakelen van je telefoon weer uit te zetten.</p>
+
+    <h2>5. Wat je van Vaklijn mag verwachten</h2>
+    <ul>
+      <li>We doen ons best om Vaklijn altijd te laten werken. Een storing bij een van de diensten die we gebruiken (bijvoorbeeld telefonie of internet) kunnen we niet altijd voorkomen. Merken we een storing, dan laten we het je zo snel mogelijk weten.</li>
+      <li>Vaklijn is een digitale assistent. Ze kan iets verkeerd verstaan. Controleer daarom de gegevens in de mail en bel bij twijfel de klant terug.</li>
+      <li>Vaklijn geeft geen vakadvies en noemt alleen prijzen die jij hebt opgegeven.</li>
+      <li>Vaklijn vervangt geen hulpdiensten. Bij gevaar zegt ze altijd dat de beller 112 moet bellen.</li>
+    </ul>
+
+    <h2>6. Jouw verantwoordelijkheid</h2>
+    <p>Jij bent verantwoordelijk voor je eigen werk, je afspraken met klanten en de juistheid van de gegevens die je aan ons geeft, zoals je werktijden, voorrijkosten en 06-nummer. Wijzigingen geef je aan ons door.</p>
+
+    <h2>7. Aansprakelijkheid</h2>
+    <p>Gaat er door onze fout iets mis, dan zijn wij per gebeurtenis aansprakelijk tot maximaal het bedrag dat je in de laatste maand aan ons hebt betaald. Wij zijn niet aansprakelijk voor gemiste opdrachten of omzet, of voor schade door een storing bij een dienst van een ander bedrijf. Dit geldt niet bij opzet of grove nalatigheid.</p>
+
+    <h2>8. Gegevens van jouw bellers</h2>
+    <p>Bellers geven hun gegevens aan jouw bedrijf. Jij bent daarom de "verwerkingsverantwoordelijke" volgens de privacywet (AVG) en Vaklijn is de "verwerker". Daarvoor gelden de verwerkersafspraken hieronder. Die horen bij deze voorwaarden.</p>
+
+    <h2>9. Verwerkersafspraken</h2>
+    <ul>
+      <li>We gebruiken de gegevens van bellers alleen om hun vraag aan jou door te geven, en voor niets anders.</li>
+      <li>Alleen jij en Rayan Kadiri (voor hulp en onderhoud) kunnen de gegevens zien. We houden ze geheim.</li>
+      <li>We gebruiken deze diensten van andere bedrijven ("subverwerkers"): Vapi (telefonie en assistent), OpenAI (taalmodel), Microsoft Azure (stem), Deepgram (spraak naar tekst), Google (opslag, e-mail en agenda) en het Kadaster via PDOK (adrescontrole, alleen postcode en huisnummer). Sommige van deze bedrijven zitten buiten de Europese Unie. We laten je vooraf weten als we een nieuwe dienst gaan gebruiken.</li>
+      <li>Er wordt geen geluidsopname bewaard. De tekst van het gesprek en de gegevens worden na 12 maanden automatisch verwijderd. Stop je met Vaklijn, dan verwijderen we je gegevens binnen 30 dagen, tenzij je vraagt ze eerst naar jou te sturen.</li>
+      <li>Merken we een datalek, dan laten we het je binnen 48 uur weten, zodat jij kunt beslissen of je het moet melden.</li>
+      <li>We helpen je als een beller zijn gegevens wil inzien, laten verbeteren of laten verwijderen.</li>
+    </ul>
+
+    <h2>10. Overig</h2>
+    <p>Op deze voorwaarden is Nederlands recht van toepassing. Kom je er met ons niet uit, dan beslist de bevoegde rechter in Nederland. We mogen deze voorwaarden aanpassen. Belangrijke wijzigingen melden we minstens één maand van tevoren.</p>
+  </article>
+
+  <article class="juri" id="privacy" hidden>
+    <a class="terug" href="#">← Terug naar Vaklijn</a>
+    <span class="oog">Vaklijn</span>
+    <h1>Privacyverklaring</h1>
+    <p class="zacht">Versie december 2026</p>
+
+    <h2>Voor wie is dit?</h2>
+    <p>Voor iedereen die een vakman belt die Vaklijn gebruikt, en voor vakmensen die klant zijn van Vaklijn.</p>
+
+    <h2>Wie is verantwoordelijk?</h2>
+    <p>Belt u een vakman, dan is dat bedrijf verantwoordelijk voor uw gegevens. Vaklijn (Rayan Kadiri, Roermond, info.vaklijn@gmail.com) verwerkt ze in opdracht van dat bedrijf. Voor de gegevens van vakmensen die klant zijn, is Vaklijn zelf verantwoordelijk.</p>
+
+    <h2>Welke gegevens?</h2>
+    <ul>
+      <li>Van bellers: naam, telefoonnummer, adres, de vraag of het probleem, een korte samenvatting en de tekst van het gesprek. Er wordt geen geluidsopname bewaard.</li>
+      <li>Van klanten van Vaklijn: bedrijfsnaam, e-mailadres, 06-nummer, plaats en betaalgegevens.</li>
+    </ul>
+
+    <h2>Waarom?</h2>
+    <p>Om uw vraag door te geven aan de vakman, zodat hij u kan helpen of terugbellen. Bij een spoedgeval verbinden we u door. Van klanten gebruiken we de gegevens om de dienst te leveren en te laten betalen. We verkopen geen gegevens en gebruiken ze niet voor reclame.</p>
+
+    <h2>Wie ziet uw gegevens?</h2>
+    <p>De vakman die u belde, en Rayan Kadiri voor hulp en onderhoud. Daarnaast gebruiken we diensten van andere bedrijven om Vaklijn te laten werken: Vapi, OpenAI, Microsoft Azure, Deepgram, Google en het Kadaster (PDOK). Sommige van deze bedrijven zitten buiten de Europese Unie, onder andere in de Verenigde Staten. Zij mogen uw gegevens alleen gebruiken om hun dienst aan ons te leveren.</p>
+
+    <h2>Hoe lang?</h2>
+    <p>Gegevens van gesprekken worden na 12 maanden automatisch verwijderd. Gegevens van klanten bewaren we zolang ze klant zijn, en daarna alleen wat de wet verplicht (bijvoorbeeld voor de belasting).</p>
+
+    <h2>Uw rechten</h2>
+    <p>U mag uw gegevens inzien, laten verbeteren of laten verwijderen. U mag ook bezwaar maken. Mail naar info.vaklijn@gmail.com, dan reageren we binnen een maand. Bent u het niet eens met hoe we met uw gegevens omgaan, dan kunt u een klacht indienen bij de Autoriteit Persoonsgegevens.</p>
+
+    <h2>Beveiliging</h2>
+    <p>Gegevens staan in beveiligde accounts met een eigen geheime sleutel per klant. Alleen de vakman en Rayan Kadiri hebben toegang.</p>
+  </article>
+
+  <footer><a href="#voorwaarden">Voorwaarden</a> · <a href="#privacy">Privacy</a><br>Vaklijn · digitale telefoniste voor vakmensen</footer>
+</div>
+<script>
+(function () {
+  var paginas = ['voorwaarden', 'privacy'];
+  function toon() {
+    var h = location.hash.slice(1), juri = paginas.indexOf(h) >= 0;
+    document.getElementById('home').hidden = juri;
+    paginas.forEach(function (p) { document.getElementById(p).hidden = p !== h; });
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener('hashchange', toon);
+  toon();
+})();
+document.querySelectorAll('.kopie').forEach(function (k) {
+  k.addEventListener('click', function () {
+    var tekst = k.getAttribute('data-kopie');
+    function klaar() { k.textContent = 'Gekopieerd'; setTimeout(function () { k.textContent = 'Kopieer'; }, 1800); }
+    function selecteer() {
+      var el = k.parentNode.querySelector('.cwaarde');
+      try { var r = document.createRange(); r.selectNodeContents(el); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); } catch (e) {}
+      k.textContent = 'Geselecteerd';
+      setTimeout(function () { k.textContent = 'Kopieer'; }, 1800);
+    }
+    try {
+      navigator.clipboard.writeText(tekst).then(klaar, selecteer);
+    } catch (e) { selecteer(); }
+  });
+});
+</script>
+
+</body>
+</html>

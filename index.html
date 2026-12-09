@@ -52,6 +52,16 @@ p { margin: 0; }
 
 .held { padding: 56px 0 8px; display: grid; gap: 18px; }
 .held p.lead { font-size: 19px; color: var(--zacht); max-width: 34em; }
+.demo { display: grid; gap: 8px; margin-top: 6px; }
+.demoknop { display: inline-flex; align-items: center; justify-content: center; gap: 12px; justify-self: start; font: 700 17px var(--tekst); color: var(--knop-tekst); background: var(--knop); border: 0; border-radius: 14px; padding: 16px 22px; cursor: pointer; box-shadow: 0 8px 24px rgba(27,53,95,.22); }
+.demoknop:focus-visible { outline: 3px solid var(--koper); outline-offset: 3px; }
+.demoknop[data-stand="bezig"] { background: #b3261e; }
+.demoknop[disabled] { opacity: .7; cursor: wait; }
+.golf { width: 12px; height: 12px; border-radius: 50%; background: #5fd08f; box-shadow: 0 0 0 0 rgba(95,208,143,.6); }
+.demoknop[data-stand="bezig"] .golf { background: #ffffff; }
+@media (prefers-reduced-motion: no-preference) { .demoknop[data-stand="bezig"] .golf, .demoknop[data-stand="laden"] .golf { animation: puls 1.4s infinite; } }
+@keyframes puls { 0% { box-shadow: 0 0 0 0 rgba(255,255,255,.6); } 100% { box-shadow: 0 0 0 12px rgba(255,255,255,0); } }
+#demo-uitleg { font-size: 14.5px; max-width: 30em; }
 .live { display: inline-flex; align-items: center; gap: 10px; justify-self: start; background: var(--vlak); border: 1px solid var(--lijn); border-radius: 999px; padding: 8px 16px 8px 12px; font-weight: 600; font-size: 15px; }
 .stip { width: 9px; height: 9px; border-radius: 50%; background: #2e9d63; box-shadow: 0 0 0 4px rgba(46,157,99,.18); }
 .feiten { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--lijn); border-bottom: 1px solid var(--lijn); margin-top: 18px; }
@@ -163,6 +173,10 @@ footer { margin-top: 28px; line-height: 1.9; font-size: 13px; color: var(--zacht
     <span class="oog">Voor vakmensen die geen klant willen missen</span>
     <h1>Jij werkt.<br>Vaklijn neemt op.</h1>
     <p class="lead">Sta je op een dak of onder een gootsteen? Vaklijn beantwoordt je telefoon vriendelijk in het Nederlands, noteert wat de klant nodig heeft en mailt het direct naar je.</p>
+    <div class="demo">
+      <button type="button" id="demo-knop" class="demoknop"><span class="golf" aria-hidden="true"></span><span id="demo-tekst">Praat nu met de demo</span></button>
+      <p id="demo-uitleg" class="zacht">Gratis en zonder bellen. Je praat via de microfoon van je telefoon of computer. Doe alsof je een klant bent met een lekkende kraan.</p>
+    </div>
     <p class="live"><span class="stip" aria-hidden="true"></span>Vandaag aanmelden is vandaag live</p>
     <div class="feiten">
       <div><b>24/7</b><span>bereikbaar, ook 's avonds en in het weekend</span></div>
@@ -359,6 +373,35 @@ footer { margin-top: 28px; line-height: 1.9; font-size: 13px; color: var(--zacht
 
   <footer><a href="#voorwaarden">Voorwaarden</a> · <a href="#privacy">Privacy</a><br>Vaklijn · digitale telefoniste voor vakmensen</footer>
 </div>
+<script type="module">
+// Demo: praat met de digitale telefoniste via de browser (Vapi Web SDK, publieke sleutel).
+const PUBLIEK = 'd5dc43b6-1c6b-43b0-ac86-dd37205267f4';
+const DEMO = '34b64977-52dc-4f16-8d70-347c81d185c9';
+const knop = document.getElementById('demo-knop'), tekst = document.getElementById('demo-tekst'), uitleg = document.getElementById('demo-uitleg');
+const standaard = uitleg.textContent;
+let vapi = null, bezig = false;
+function zet(stand, t, u) { knop.dataset.stand = stand; tekst.textContent = t; knop.disabled = stand === 'laden'; uitleg.textContent = u || standaard; }
+async function laad() {
+  const mod = await import('https://cdn.jsdelivr.net/npm/@vapi-ai/web@3.1.1/+esm');
+  let V = mod.default; if (V && V.default) V = V.default;
+  const v = new V(PUBLIEK);
+  v.on('call-start', () => { bezig = true; zet('bezig', 'Ophangen', 'Je bent verbonden. Zeg gewoon wat er aan de hand is.'); });
+  v.on('call-end', () => { bezig = false; zet('', 'Nog een keer proberen'); });
+  v.on('error', () => { bezig = false; zet('', 'Opnieuw proberen', 'Dat lukte niet. Sta de microfoon toe en probeer het opnieuw. Werkt het niet? Bel of app ons gerust.'); });
+  return v;
+}
+knop.addEventListener('click', async () => {
+  try {
+    if (bezig && vapi) { vapi.stop(); return; }
+    zet('laden', 'Verbinden…', 'Even geduld. Sta de microfoon toe als daarom gevraagd wordt.');
+    if (!vapi) vapi = await laad();
+    await vapi.start(DEMO);
+  } catch (e) {
+    bezig = false;
+    zet('', 'Opnieuw proberen', 'Dat lukte niet. Sta de microfoon toe en probeer het opnieuw. Werkt het niet? Bel of app ons gerust.');
+  }
+});
+</script>
 <script>
 (function () {
   var paginas = ['voorwaarden', 'privacy'];

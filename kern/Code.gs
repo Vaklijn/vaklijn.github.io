@@ -194,6 +194,11 @@ function noteerMelding(klant, args, msg) {
     if (c.get('gemeld:' + echtId)) return 'Deze melding is al genoteerd. Zeg daar niets meer over en roep nu endCall aan.';
     c.put('gemeld:' + echtId, '1', 3600);
   }
+  // Alleen een afspraak bevestigen die echt in de agenda staat. Anders is het een wens en wordt er teruggebeld.
+  const echteAfspraak = afspraakIsEcht(klant, args.afspraak, echtId);
+  if (!echteAfspraak && String(args.afspraak || '').trim()) {
+    args = Object.assign({}, args, { probleem: schoon(String(args.probleem || '') + ' (wens van de beller: ' + schoon(args.afspraak, 80) + ', nog niet ingepland)', 500), afspraak: '' });
+  }
   verwerkEindrapport(klant, {
     type: 'end-of-call-report', endedReason: 'gemeld tijdens gesprek', call: { id: callId, type: String((msg && msg.call && msg.call.type) || '') },
     customer: (msg && (msg.customer || (msg.call && msg.call.customer))) || {},
@@ -206,6 +211,15 @@ function noteerMelding(klant, args, msg) {
 }
 
 /** De zin waarmee de assistent afsluit, zodat de beller altijd hoort wat er is afgesproken. */
+function afspraakIsEcht(klant, afspraak, callId) {
+  const a = String(afspraak || '').trim();
+  if (!a || !/\d/.test(a) || !klant.AGENDA_ID) return false;
+  if (!callId) return true; // geen gesprek-id (oude koppeling): vertrouw de agenda-klant
+  const rijen = blad(TAB.AFSPRAKEN, KOP_AFSPRAKEN).getDataRange().getValues();
+  for (let i = 1; i < rijen.length; i++) if (rijen[i][1] === klant.KLANT_ID && String(rijen[i][2]) === callId) return true;
+  return false;
+}
+
 function afsluitZin(klant, afspraak) {
   const a = String(afspraak || '').trim();
   const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(a);

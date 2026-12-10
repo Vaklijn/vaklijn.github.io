@@ -372,6 +372,15 @@ function koppelNummer(id) {
       return n.nummer;
     }
     zetKolom(id, 'STATUS', 'wacht op nummer');
+    if (!prop('wacht-mail:' + id)) {
+      zetProp('wacht-mail:' + id, '1');
+      try {
+        klantMail(k, 'Je Vaklijn-telefoniste wordt klaargezet', { kleur: '#1b355f', label: 'Bijna klaar', titel: 'Je aanmelding is gelukt',
+          tekst: ['Je telefoniste is al gemaakt. We regelen nu nog een eigen telefoonnummer voor je.',
+            'Binnen 1 werkdag krijg je een mail met dat nummer en hoe je je telefoon instelt. Dat duurt 1 minuut.',
+            'Je hoeft nu niks te doen. Je gratis maand begint pas als je nummer werkt.'] });
+      } catch (err) { logFout(id, 'wachtmail', String(err && err.message || err), ''); }
+    }
     if (tijdelijk) return ''; // Vapi had even een storing: het volgende uur vanzelf opnieuw
     const sl = 'leeg:' + vandaagTekst();
     if (!prop(sl)) {

@@ -51,14 +51,18 @@
   function start() {
     bezig.hidden = false; uitslag.hidden = true;
     if (!/^[0-9a-f]{32}$/.test(t)) { toon(false, 'Deze link klopt niet', ['Open de link opnieuw vanuit je mail. Werkt dat niet? Meld je opnieuw aan, dat duurt 2 minuten.']); return; }
+    // Reserveroute (voor Safari): lukt het niet binnen 12 seconden, open dan de Google-versie van deze pagina.
+    var wachter = setTimeout(reserve, 12000);
     fetch(URL_APP + '?actie=bevestig', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ t: t }) })
       .then(function (r) { return r.json(); })
       .then(function (r) {
+        clearTimeout(wachter);
         if (r && r.titel) toon(!!r.ok, r.titel, r.tekst, !r.ok && /Bijna/.test(r.titel));
         else toon(false, 'Bijna gelukt', ['Er ging iets mis aan onze kant. Probeer het over een paar minuten nog een keer.'], true);
       })
-      .catch(function () { toon(false, 'Geen verbinding', ['Check je internet en probeer het nog een keer.'], true); });
+      .catch(function () { clearTimeout(wachter); reserve(); });
   }
+  function reserve() { location.href = URL_APP + '?actie=bevestig&t=' + encodeURIComponent(t); }
   opnieuw.addEventListener('click', start);
   start();
 })();

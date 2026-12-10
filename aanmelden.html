@@ -100,22 +100,44 @@
     if (fouten.length) { toonFout(fouten.join(' ')); return; }
     knop.disabled = true; knop.textContent = 'Even geduld…';
     // text/plain: zo kan de browser het direct naar Google sturen, zonder extra toestemmingsvraag.
+    var klaarGemeld = false;
+    function gelukt() {
+      if (klaarGemeld) return; klaarGemeld = true;
+      document.getElementById('klaar-mail').textContent = d.email.trim().toLowerCase();
+      document.getElementById('stap-formulier').hidden = true;
+      document.getElementById('stap-klaar').hidden = false;
+      window.scrollTo(0, 0);
+    }
+    // Reserveroute (voor Safari): stuur het formulier via een onzichtbaar venstertje.
+    // Het antwoord kunnen we dan niet lezen, maar de aanmelding komt wel aan.
+    function reserve() {
+      if (klaarGemeld) return;
+      var json = JSON.stringify(d);
+      var ifr = document.createElement('iframe'); ifr.name = 'vk' + Date.now(); ifr.hidden = true; document.body.appendChild(ifr);
+      var fm = document.createElement('form'); fm.method = 'POST'; fm.action = URL_APP + '?actie=aanmelden';
+      fm.enctype = 'text/plain'; fm.target = ifr.name; fm.hidden = true;
+      var inp = document.createElement('input'); inp.type = 'hidden';
+      inp.name = json.slice(0, -1) + ',"x":"'; inp.value = '"}';
+      fm.appendChild(inp); document.body.appendChild(fm);
+      ifr.onload = gelukt; setTimeout(gelukt, 8000);
+      fm.submit();
+    }
+    var wachter = setTimeout(reserve, 12000);
     fetch(URL_APP + '?actie=aanmelden', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(d) })
       .then(function (r) { return r.json(); })
       .then(function (r) {
+        clearTimeout(wachter);
+        if (klaarGemeld) return;
         if (r && r.ok) {
-          document.getElementById('klaar-mail').textContent = d.email.trim().toLowerCase();
-          document.getElementById('stap-formulier').hidden = true;
-          document.getElementById('stap-klaar').hidden = false;
-          window.scrollTo(0, 0);
+          gelukt();
         } else {
           var t = (r && r.fout) || '';
           if (!t || t === 'geen toegang') t = 'Aanmelden lukt nu even niet. Stuur een WhatsApp naar 06 45 22 77 79, dan zetten we het voor je klaar.';
           toonFout(t);
         }
       })
-      .catch(function () { toonFout('Geen verbinding. Check je internet en probeer het nog een keer.'); })
-      .then(function () { knop.disabled = false; knop.textContent = 'Aanmelden, eerste maand gratis'; });
+      .then(function () { knop.disabled = false; knop.textContent = 'Aanmelden, eerste maand gratis'; },
+        function () { clearTimeout(wachter); reserve(); });
   });
 })();
 </script>

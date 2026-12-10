@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /bevestig.html
+Disallow: /wijzig.html
+Disallow: /kern/
+Sitemap: https://vaklijn.com/sitemap.xml

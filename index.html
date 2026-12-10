@@ -399,7 +399,18 @@ footer { margin-top: 28px; line-height: 1.9; font-size: 13px; color: var(--zacht
 const PUBLIEK = '74bd4e58-833d-467f-ab82-dae702c2cfa4';
 const DEMO = '34b64977-52dc-4f16-8d70-347c81d185c9';
 const knop = document.getElementById('demo-knop'), tekst = document.getElementById('demo-tekst'), uitleg = document.getElementById('demo-uitleg');
+// Persoonlijke demo: vaklijn.com/?b=Loodgieter-Jansen&p=Venlo -> de telefoniste neemt op als dat bedrijf.
+const q = new URLSearchParams(location.search);
+const schoon = (v, max) => String(v || '').replace(/[-_+]+/g, ' ').replace(/[^\p{L}\p{N} .&'’]/gu, '').replace(/\s+/g, ' ').trim().slice(0, max);
+const BEDRIJF = schoon(q.get('b'), 60), PLAATS = schoon(q.get('p'), 40);
+if (BEDRIJF) {
+  const oog = document.querySelector('.held .oog');
+  if (oog) oog.textContent = 'Persoonlijke demo voor ' + BEDRIJF;
+  tekst.textContent = 'Praat met jouw telefoniste';
+  uitleg.textContent = 'Deze demo neemt op als ' + BEDRIJF + '. Doe alsof je een klant bent met een lekkende kraan, en hoor hoe jouw klanten geholpen worden.';
+}
 const standaard = uitleg.textContent;
+const VARS = { bedrijf: BEDRIJF || 'Installatiebedrijf Demo', plaats: PLAATS || 'Roermond' };
 let vapi = null, bezig = false;
 function zet(stand, t, u) { knop.dataset.stand = stand; tekst.textContent = t; knop.disabled = stand === 'laden'; uitleg.textContent = u || standaard; }
 async function laad() {
@@ -420,7 +431,7 @@ knop.addEventListener('click', async () => {
     clearTimeout(wacht);
     wacht = setTimeout(() => { if (knop.dataset.stand === 'laden') { try { vapi && vapi.stop(); } catch (e) {} bezig = false; zet('', 'Opnieuw proberen', 'Verbinden duurde te lang. Controleer je internet en probeer het opnieuw.'); } }, 25000);
     if (!vapi) vapi = await laad();
-    await vapi.start(DEMO);
+    await vapi.start(DEMO, { variableValues: VARS });
   } catch (e) {
     clearTimeout(wacht);
     bezig = false;

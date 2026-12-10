@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Doorschakelen – Vaklijn</title>
+<meta name="description" content="Zo stuur je gemiste oproepen door naar je Vaklijn-telefoniste. Eén code per situatie, bij elke provider.">
+<meta name="format-detection" content="telephone=no, address=no">
+<link rel="icon" href="vaklijn-icoon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="vaklijn-icoon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Manrope:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="stijl.css">
+<style>
+.lead { font-size: 18px; color: var(--zacht); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.chips button { font: 600 15px var(--tekst); border: 1px solid var(--lijn); background: var(--vlak); color: var(--inkt); border-radius: 999px; padding: 9px 15px; cursor: pointer; }
+.chips button[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: var(--knop-tekst); }
+.tip { background: var(--navy-zacht); border-radius: 12px; padding: 12px 14px; font-size: 15px; margin-top: 10px; }
+.codes { display: grid; gap: 12px; margin-top: 16px; }
+.code { border: 1px solid var(--lijn); border-radius: 14px; padding: 14px 16px; display: grid; gap: 6px; background: var(--vlak); min-width: 0; }
+.code h3 { margin: 0; font-size: 16px; }
+.code p { margin: 0; font-size: 14.5px; color: var(--zacht); }
+.rij { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rij code { font: 700 21px/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .02em; color: var(--navy); user-select: all; overflow-wrap: anywhere; min-width: 0; }
+.kopie { font: 700 14px var(--tekst); border: 1px solid var(--lijn); background: var(--bg); color: var(--inkt); border-radius: 10px; padding: 8px 12px; cursor: pointer; }
+.kopie.klaar { background: var(--groen); border-color: var(--groen); color: #fff; }
+.stap { font: 600 22px/1.2 var(--kop); margin: 34px 0 8px; }
+.let { border-left: 3px solid var(--koper); padding: 4px 0 4px 12px; font-size: 15px; margin-top: 12px; }
+ol.doe { padding-left: 22px; margin: 8px 0 0; display: grid; gap: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="balk" href="./"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="120" fill="#1b355f"/><path d="M128 270 L214 356 L360 196" fill="none" stroke="#ffffff" stroke-width="66" stroke-linecap="round" stroke-linejoin="round"/><circle cx="404" cy="126" r="40" fill="#c0742f"/></svg>Vaklijn</a>
+
+  <span class="oog" style="display:block;margin-top:34px">Laatste stap</span>
+  <h1 style="margin-top:6px">Stuur gemiste oproepen door naar je telefoniste</h1>
+  <p class="lead">Je telefoon gaat eerst gewoon over. Neem je niet op, ben je in gesprek of heb je geen bereik? Dan neemt Vaklijn op. Duurt 2 minuten.</p>
+
+  <h2 class="stap">1. Jouw Vaklijn-nummer</h2>
+  <label>Het nummer uit je welkomstmail
+    <input id="nummer" inputmode="tel" autocomplete="off" placeholder="bijv. 0475 248 012">
+  </label>
+  <p class="zacht" id="nr-uitleg" style="margin-top:6px;font-size:14.5px">Vul het in, dan staan de codes hieronder meteen goed.</p>
+
+  <h2 class="stap">2. Bij welke provider zit je?</h2>
+  <div class="chips" id="chips" role="group" aria-label="Provider"></div>
+  <div class="tip" id="prov-tip">Kies je provider. De codes zijn bij alle Nederlandse providers hetzelfde.</div>
+
+  <h2 class="stap">3. Typ deze code in</h2>
+  <ol class="doe">
+    <li>Tik op <b>Kopieer</b> bij de code hieronder.</li>
+    <li>Open de <b>Telefoon</b>-app en ga naar het <b>toetsenbord</b> (waar je een nummer intikt).</li>
+    <li>Houd je vinger op het lege vak en kies <b>Plak</b>. Of tik de code gewoon over.</li>
+    <li>Druk op de <b>groene beltoets</b>. Je ziet een melding dat doorschakelen aan staat.</li>
+  </ol>
+  <div class="codes" id="codes"></div>
+  <details style="margin-top:14px"><summary style="cursor:pointer;font-weight:700">Werkt die code niet? Gebruik dan deze 3</summary>
+    <p class="zacht" style="margin-top:8px;font-size:15px">Typ ze één voor één in en druk na elke code op de groene beltoets.</p>
+    <div class="codes" id="los"></div>
+  </details>
+  <p class="let"><b>Let op:</b> gebruik niet "Doorschakelen" in de instellingen van je iPhone. Die stuurt <i>alle</i> gesprekken door, ook als je gewoon kunt opnemen.</p>
+
+  <h2 class="stap">4. Testen</h2>
+  <p>Laat iemand je bellen en neem niet op. Na een paar keer overgaan neemt je telefoniste op. Binnen een minuut na het ophangen staat de melding in je mail.</p>
+
+  <h2 class="stap">Weer uitzetten?</h2>
+  <div class="codes" id="uit"></div>
+
+  <div class="tip" style="margin-top:28px">Lukt het niet, of heb je een vaste lijn? Bel of app <b>06 45 22 77 79</b>, dan zetten we het samen aan.</div>
+  <p class="voet">Vaklijn · de digitale telefoniste voor vakmensen</p>
+</div>
+
+<script>
+(function () {
+  var PROV = {
+    'KPN': 'Lukt het niet en krijg je een netwerkfout? Laat dan het # aan het eind weg.',
+    'Odido': 'Werkt meteen. Odido rekent niks extra voor het doorschakelen zelf.',
+    'Vodafone': 'Werkt met dezelfde codes. Druk na de code op de groene beltoets.',
+    'Ben': 'Ben gebruikt het netwerk van Odido: dezelfde codes werken.',
+    'Simyo': 'Simyo gebruikt het netwerk van KPN. Netwerkfout? Laat het # aan het eind weg.',
+    'Lebara': 'Werkt met dezelfde codes. Druk na de code op de groene beltoets.',
+    'Anders': 'Deze codes zijn de standaard voor alle Nederlandse mobiele nummers.'
+  };
+  var veld = document.getElementById('nummer');
+  var q = new URLSearchParams(location.search);
+  function schoon(v) { v = String(v || '').replace(/[^\d+]/g, ''); if (v.indexOf('0031') === 0) v = '+31' + v.slice(4); return v.slice(0, 16); }
+  veld.value = schoon(q.get('n'));
+  var kies = q.get('p') || '';
+
+  var chips = document.getElementById('chips');
+  Object.keys(PROV).forEach(function (naam) {
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = naam;
+    b.setAttribute('aria-pressed', String(naam.toLowerCase() === kies.toLowerCase()));
+    b.addEventListener('click', function () {
+      chips.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+      document.getElementById('prov-tip').textContent = PROV[naam];
+    });
+    chips.appendChild(b);
+    if (naam.toLowerCase() === kies.toLowerCase()) document.getElementById('prov-tip').textContent = PROV[naam];
+  });
+
+  function kaart(doel, titel, uitleg, code) {
+    var d = document.createElement('div'); d.className = 'code';
+    var h = document.createElement('h3'); h.textContent = titel;
+    var p = document.createElement('p'); p.textContent = uitleg;
+    var r = document.createElement('div'); r.className = 'rij';
+    var c = document.createElement('code'); c.textContent = code;
+    var k = document.createElement('button'); k.type = 'button'; k.className = 'kopie'; k.textContent = 'Kopieer';
+    k.addEventListener('click', function () {
+      function gelukt() { k.textContent = 'Gekopieerd'; k.classList.add('klaar'); setTimeout(function () { k.textContent = 'Kopieer'; k.classList.remove('klaar'); }, 1800); }
+      function selecteer() { var s = getSelection(), rg = document.createRange(); rg.selectNodeContents(c); s.removeAllRanges(); s.addRange(rg); k.textContent = 'Houd vast en kies Kopiëren'; }
+      try { navigator.clipboard.writeText(code).then(gelukt, selecteer); } catch (e) { selecteer(); }
+    });
+    r.append(c, k); d.append(h, p, r); doel.appendChild(d);
+  }
+  function teken() {
+    var n = schoon(veld.value), toon = n || 'NUMMER';
+    document.getElementById('nr-uitleg').textContent = n ? 'Top. De codes hieronder bevatten jouw nummer.' : 'Vul het in, dan staan de codes hieronder meteen goed.';
+    var codes = document.getElementById('codes'); codes.textContent = '';
+    kaart(codes, 'Eén code voor alles', 'Neem je niet op, ben je in gesprek of heb je geen bereik? Dan neemt Vaklijn op. Je telefoon gaat eerst gewoon over.', '**004*' + toon + '#');
+    var los = document.getElementById('los'); los.textContent = '';
+    kaart(los, 'Code 1 · Als je niet opneemt', 'Je telefoon gaat eerst gewoon over. Neem je niet op, dan neemt Vaklijn op.', '**61*' + toon + '#');
+    kaart(los, 'Code 2 · Als je al aan het bellen bent', 'Belt er iemand terwijl je in gesprek bent, dan neemt Vaklijn op.', '**67*' + toon + '#');
+    kaart(los, 'Code 3 · Als je geen bereik hebt', 'In een kelder of je telefoon staat uit? Vaklijn neemt op.', '**62*' + toon + '#');
+    var uit = document.getElementById('uit'); uit.textContent = '';
+    kaart(uit, 'Alles weer uit', 'Je telefoon werkt daarna weer zoals vroeger.', '##004#');
+  }
+  veld.addEventListener('input', teken);
+  teken();
+})();
+</script>
+</body>
+</html>

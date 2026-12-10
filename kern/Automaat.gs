@@ -21,7 +21,8 @@ const AUTO = {
   VOORRAAD_MIN: 2,        // zoveel vrije nummers wil je altijd klaar hebben
   AFKOEL_DAGEN: 30,       // een gestopt nummer gaat pas na zoveel dagen naar een nieuwe klant
   HERINNER_UUR: 48,       // na zoveel uur zonder gesprek: herinnering doorschakelen
-  RESPIJT_DAGEN: 7,       // zoveel dagen na de betaaldatum zonder betaling -> stoppen (alleen met Stripe)
+  RESPIJT_DAGEN: 7,
+  TELNYX_MIN_TEGOED: 10,   // onder dit bedrag (in de munt van je Telnyx-account) krijg je een mail om bij te storten       // zoveel dagen na de betaaldatum zonder betaling -> stoppen (alleen met Stripe)
   MAX_PER_UUR: 15,        // maximaal zoveel aanmeldingen per uur (tegen spam)
   SITE: 'https://vaklijn.com',
   CONTACT: 'info.vaklijn@gmail.com',
@@ -331,6 +332,25 @@ function vapiGesprekkenOpruimen(nu) {
     if (d.code < 300) weg++; else logFout('', 'vapi-opruimen', 'Vapi ' + d.code, String(c.id));
   });
   return weg;
+}
+
+/** Telnyx-tegoed op = alle nummers dood. Elk uur kijken; te laag -> 1 mail per dag. */
+function telnyxTegoedCheck() {
+  if (!prop('TELNYX_SLEUTEL')) return 'geen sleutel';
+  const r = telnyx('get', '/balance');
+  const d = r.body && r.body.data;
+  if (r.code !== 200 || !d) return 'ophalen mislukt (' + r.code + ')';
+  const vrij = Number(d.available_credit != null ? d.available_credit : d.balance);
+  if (!isFinite(vrij) || vrij >= AUTO.TELNYX_MIN_TEGOED) return 'ok';
+  const sleutel = 'telnyx-tegoed:' + fmt(new Date(), 'yyyy-MM-dd');
+  if (prop(sleutel)) return 'al gemaild';
+  zetProp(sleutel, '1');
+  const munt = String(d.currency || '');
+  beheerMail('🚨 Telnyx-tegoed bijna op (' + vrij.toFixed(2) + ' ' + munt + ')', [
+    'Is het tegoed op, dan werken alle telefoonnummers van je klanten niet meer.',
+    'Zo los je het op (2 minuten):', '1. Ga naar portal.telnyx.com en log in', '2. Billing → Add funds (stort bijvoorbeeld 25)',
+    '3. Zet Auto Recharge aan, dan gebeurt dit nooit meer.']);
+  return 'gemaild';
 }
 
 function nummerRijen() {
@@ -854,6 +874,7 @@ function uurRonde() {
   try { telnyxUitgaandRegelen(); } catch (err) { logFout('', 'telnyx-uitgaand', String(err && err.message || err), ''); }
   try { publiekeSleutelsAfschermen(); } catch (err) { logFout('', 'sleutel-afschermen', String(err && err.message || err), ''); }
   try { demoOpnameUit(); } catch (err) { logFout('', 'demo-opname', String(err && err.message || err), ''); }
+  try { telnyxTegoedCheck(); } catch (err) { logFout('', 'telnyx-tegoed', String(err && err.message || err), ''); }
   try {
     alleKlanten().filter(function (k) { return String(k.STATUS) === 'wacht op nummer'; })
       .forEach(function (k) { koppelNummer(String(k.KLANT_ID)); });

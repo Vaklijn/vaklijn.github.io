@@ -389,6 +389,7 @@ function doorschakelUitleg(nummer) {
     '2. Typ precies dit:  **004*' + nationaal(nummer) + '#  en druk op de groene belknop.',
     '3. Je ziet een melding dat het gelukt is. Klaar!',
     'Testen: laat iemand je bellen en neem niet op. Na ongeveer 20 seconden neemt je telefoniste op, en jij krijgt meteen een mail.',
+    'Werkt het niet, of wil je het stap voor stap zien? Kijk hier: https://vaklijn.com/doorschakelen.html?n=' + encodeURIComponent(nationaal(nummer)),
     'Ooit uitzetten? Typ  ##004#  en druk op bellen.'];
 }
 

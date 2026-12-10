@@ -54,7 +54,9 @@ function doGet(e) {
     try { const r = automaatGet(p); if (r) return r; }
     catch (err) { logFout('', 'pagina', String(err && err.message || err), String(err && err.stack || '')); }
   }
-  return json({ ok: true, dienst: 'ai-telefoniste-kern' });
+  let versie = 'handmatig';
+  try { versie = PropertiesService.getScriptProperties().getProperty('CODE_VERSIE') || 'handmatig'; } catch (err) { /* geen versie is ook goed */ }
+  return json({ ok: true, dienst: 'ai-telefoniste-kern', versie: versie });
 }
 
 /** Pure verwerking, los van HTTP: ook gebruikt door de tests. Gooit nooit een fout. */

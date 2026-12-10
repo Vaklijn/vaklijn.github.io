@@ -301,6 +301,38 @@ function publiekeSleutelsAfschermen() {
   return site ? 'deels mislukt' : 'website-sleutel niet gevonden';
 }
 
+/** Privacy: op de site beloven we dat er geen geluidsopnames worden bewaard. Ook de demo-telefoniste moet dus niet opnemen. */
+function demoOpnameUit() {
+  if (prop('DEMO_OPNAME_UIT') === AUTO.DEMO_ASSISTENT) return 'niets te doen';
+  const r = vapi('get', '/assistant/' + AUTO.DEMO_ASSISTENT);
+  if (r.code !== 200 || !r.body) return 'ophalen mislukt (' + r.code + ')';
+  const plan = r.body.artifactPlan || {};
+  if (plan.recordingEnabled !== false || plan.videoRecordingEnabled) {
+    const p = vapi('patch', '/assistant/' + AUTO.DEMO_ASSISTENT, { artifactPlan: Object.assign({}, plan, { recordingEnabled: false, videoRecordingEnabled: false }) });
+    if (p.code >= 300) { logFout('', 'demo-opname', 'Vapi ' + p.code, JSON.stringify(p.body).slice(0, 500)); return 'mislukt'; }
+  }
+  zetProp('DEMO_OPNAME_UIT', AUTO.DEMO_ASSISTENT);
+  return 'klaar';
+}
+
+/**
+ * Privacy: op de site staat dat gesprekken na 12 maanden weg zijn. In de spreadsheet gebeurt dat al (opruimen);
+ * dit wist ook de kopie bij Vapi. Elke dag hooguit 100, dus een achterstand loopt vanzelf in.
+ */
+function vapiGesprekkenOpruimen(nu) {
+  const grens = new Date((nu || new Date()).getTime()); grens.setMonth(grens.getMonth() - 12);
+  const r = vapi('get', '/call?limit=100&createdAtLt=' + encodeURIComponent(grens.toISOString()));
+  if (r.code !== 200) return -1;
+  const lijst = Array.isArray(r.body) ? r.body : ((r.body && r.body.results) || []);
+  let weg = 0;
+  lijst.forEach(function (c) {
+    if (!c || !c.id || (c.createdAt && new Date(c.createdAt) >= grens)) return;
+    const d = vapi('delete', '/call/' + encodeURIComponent(c.id));
+    if (d.code < 300) weg++; else logFout('', 'vapi-opruimen', 'Vapi ' + d.code, String(c.id));
+  });
+  return weg;
+}
+
 function nummerRijen() {
   const sh = blad(TAB_NUMMERS, KOP_NUMMERS);
   return sh.getDataRange().getValues().slice(1).map(function (r, i) {
@@ -770,6 +802,7 @@ function automaatRonde(nu) {
   const vandaag = fmt(nu, 'yyyy-MM-dd');
   try { synchroniseerNummers(); afkoelenKlaar(); bijkopen(); } catch (err) { logFout('', 'nummers', String(err && err.message || err), ''); }
   try { telnyxUitgaandRegelen(); } catch (err) { logFout('', 'telnyx-uitgaand', String(err && err.message || err), ''); }
+  try { vapiGesprekkenOpruimen(nu); } catch (err) { logFout('', 'vapi-opruimen', String(err && err.message || err), ''); }
   alleKlanten().forEach(function (k) {
     const id = String(k.KLANT_ID);
     try {
@@ -820,6 +853,7 @@ function uurRonde() {
   try { assistentenBijwerken(false); } catch (err) { logFout('', 'assistenten-bijwerken', String(err && err.message || err), ''); }
   try { telnyxUitgaandRegelen(); } catch (err) { logFout('', 'telnyx-uitgaand', String(err && err.message || err), ''); }
   try { publiekeSleutelsAfschermen(); } catch (err) { logFout('', 'sleutel-afschermen', String(err && err.message || err), ''); }
+  try { demoOpnameUit(); } catch (err) { logFout('', 'demo-opname', String(err && err.message || err), ''); }
   try {
     alleKlanten().filter(function (k) { return String(k.STATUS) === 'wacht op nummer'; })
       .forEach(function (k) { koppelNummer(String(k.KLANT_ID)); });

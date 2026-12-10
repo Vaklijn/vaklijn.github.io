@@ -340,10 +340,23 @@ function verwerkEindrapport(klant, msg) {
     const echtGesprek = !msg.call || !msg.call.type || msg.call.type === 'inboundPhoneCall';
     if (echtGesprek && typeof naGesprek === 'function') { try { naGesprek(klant.KLANT_ID); } catch (err) { logFout(klant.KLANT_ID, 'live-check', String(err && err.message || err), ''); } }
 
-    if (leeg) return; // opgehangen of verkeerd verbonden: alleen loggen
     // Spoed doorverbonden maar niet opgenomen? Dan komt het gesprek terug van het eigen Vaklijn-nummer. Die melding is al gemaild.
     const eigenNummer = normaliseerTelefoon(String(klant.NUMMER || '').replace(/^'/, ''));
     if (eigenNummer && normaliseerTelefoon(beller) === eigenNummer) return;
+    if (leeg) {
+      // Opgehangen zonder iets te zeggen. Bij een echt telefoontje met nummer is dat vaak een klant die liever een mens wil: kort seintje.
+      const nr = normaliseerTelefoon(beller);
+      const echtBellen = msg.call && msg.call.type === 'inboundPhoneCall';
+      if (echtBellen && nr) {
+        const cache = CacheService.getScriptCache(), sleutel = 'opgehangen:' + klant.KLANT_ID + ':' + nr;
+        if (!cache.get(sleutel)) {
+          cache.put(sleutel, '1', 21600);
+          stuurMail(klant, 'Gemist: ' + nr + ' hing op', ['Iemand belde en hing op voordat hij iets zei.', 'Telefoon:  ' + nr,
+            'Misschien een klant die liever een mens spreekt. Even terugbellen kan een klus opleveren.']);
+        }
+      }
+      return;
+    }
     // Afspraak al gemaild en niks bijzonders? Dan geen tweede mail: de klant heeft alles al.
     if (!spoed && !controle.length && afspraakAlGemaild(klant.KLANT_ID, callId, naam, afspraakStart)) return;
     const onderwerp = (spoed ? 'SPOED: ' : '') + (controle.length ? '[CONTROLEER] ' : '') + 'Melding ' + (naam || telefoon || 'onbekende beller');

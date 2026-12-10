@@ -1,4 +1,4 @@
-{"versie":"20261210-224855","bestanden":[
+{"versie":"20261210-230854","bestanden":[
  {"naam":"appsscript","type":"JSON","pad":"appsscript.json"},
  {"naam":"Code","type":"SERVER_JS","pad":"Code.gs"},
  {"naam":"Tests","type":"SERVER_JS","pad":"Tests.gs"},

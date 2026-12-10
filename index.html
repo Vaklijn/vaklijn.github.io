@@ -434,6 +434,7 @@ const standaard = uitleg.textContent;
 const VARS = { bedrijf: BEDRIJF || 'Installatiebedrijf Demo', plaats: PLAATS || 'Roermond' };
 let vapi = null, bezig = false;
 function zet(stand, t, u) { knop.dataset.stand = stand; tekst.textContent = t; knop.disabled = stand === 'laden'; uitleg.textContent = u || standaard; }
+const MELDPUNT = 'https://script.google.com/macros/s/AKfycbzlcJxCIQhaDJ-H_zvURLFWvDq9QqcTEqa3FUvgFOMkcCqAoXLt_dcNhkcrsWJ36FnWjg/exec';
 async function laad() {
   const mod = await import('https://cdn.jsdelivr.net/npm/@vapi-ai/web@3.1.1/+esm');
   let V = mod.default; if (V && V.default) V = V.default;
@@ -441,7 +442,7 @@ async function laad() {
   v.on('call-start', () => { clearTimeout(wacht); bezig = true; zet('bezig', 'Ophangen', 'Je bent verbonden. Zeg gewoon wat er aan de hand is.'); });
   v.on('message', m => { try { vang(m); } catch (e) {} });
   v.on('call-end', () => { bezig = false; zet('', 'Nog een keer proberen'); toonMelding(); });
-  v.on('error', () => { bezig = false; zet('', 'Opnieuw proberen', 'Dat lukte niet. Sta de microfoon toe en probeer het opnieuw. Werkt het niet? Bel of app ons gerust.'); });
+  v.on('error', e => { if (bezig) return; demoFout(e); }); // tijdens een lopend gesprek handelt call-end het af
   return v;
 }
 let wacht = null;
@@ -488,12 +489,20 @@ knop.addEventListener('click', async () => {
     melding = null; afspraak = null; document.getElementById('jouw-melding').hidden = true;
     if (!vapi) vapi = await laad();
     await vapi.start(DEMO, { variableValues: VARS });
-  } catch (e) {
-    clearTimeout(wacht);
-    bezig = false;
-    zet('', 'Opnieuw proberen', 'Dat lukte niet. Sta de microfoon toe en probeer het opnieuw. Werkt het niet? Bel of app ons gerust.');
-  }
+  } catch (e) { demoFout(e); }
 });
+// Microfoon geweigerd? Dan kan de bezoeker het zelf oplossen. Iets anders (zoals tegoed op)? Dan krijgt Rayan meteen een seintje.
+function demoFout(e) {
+  clearTimeout(wacht);
+  bezig = false;
+  let t = ''; try { const f = e && e.error; t = [e && e.name, e && e.message, typeof f === 'string' ? f : f && (f.message || f.msg || f.statusText || JSON.stringify(f))].filter(x => x && typeof x === 'string').join(' ') || JSON.stringify(e) || String(e); } catch (x) { t = String(e); }
+  if (/NotAllowed|Permission|microphone|microfoon|mic-error|cam-error|NotFound|getUserMedia/i.test(t)) {
+    zet('', 'Opnieuw proberen', 'Je microfoon staat uit. Sta de microfoon toe in je browser en probeer het opnieuw.');
+    return;
+  }
+  zet('', 'Opnieuw proberen', 'De demo is nu even niet bereikbaar. Probeer het straks nog eens, of app ons gerust: we laten het je graag zelf horen.');
+  try { fetch(MELDPUNT + '?actie=demofout&r=' + encodeURIComponent(t.slice(0, 200)), { mode: 'no-cors' }); } catch (x) {}
+}
 </script>
 <script>
 (function () {

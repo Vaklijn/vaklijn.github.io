@@ -727,6 +727,7 @@ function updaterCheck(forceer) {
     updaterApi('put', id + '/deployments/' + UPDATE.DEPLOYMENT_ID,
       { deploymentConfig: { versionNumber: v.versionNumber, manifestFileName: 'appsscript', description: 'auto ' + man.versie } });
     props.setProperty('CODE_VERSIE', man.versie);
+    try { versieAlarm(id, v.versionNumber); } catch (e) { /* alleen een waarschuwing */ }
     return 'Bijgewerkt naar versie ' + man.versie + ' (Apps Script versie ' + v.versionNumber + ').';
   } catch (err) {
     const m = String(err && err.message || err);
@@ -737,6 +738,30 @@ function updaterCheck(forceer) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/**
+ * Google staat maar 200 versies per project toe en heeft geen knop in de API om oude te wissen.
+ * Bij 170 of meer krijg je 1 keer per dag een mail met precies wat je moet klikken, anders stoppen de updates.
+ */
+const VERSIE_UITLEG = ['Google bewaart maximaal 200 oude versies van je code. Daarna stoppen de automatische updates.',
+  'Zo maak je ruimte (1 minuut):', '1. Open script.google.com en klik op je project.', '2. Klik links op het klokje (Projectgeschiedenis).',
+  '3. Klik op "Versies bulksgewijs verwijderen", vink alle oude versies aan (niet de bovenste) en bevestig.'];
+function versieAlarm(id, nummer) {
+  if (!(Number(nummer) >= 170)) return 0;
+  let aantal = 0, token = '', paginas = 0;
+  do {
+    const r = updaterApi('get', id + '/versions?pageSize=50' + (token ? '&pageToken=' + encodeURIComponent(token) : ''));
+    aantal += (r.versions || []).length;
+    token = r.nextPageToken || '';
+  } while (token && paginas++ < 10);
+  const sl = 'versiealarm:' + Utilities.formatDate(new Date(), 'Europe/Amsterdam', 'yyyy-MM-dd');
+  const p = PropertiesService.getScriptProperties();
+  if (aantal >= 170 && !p.getProperty(sl)) {
+    p.setProperty(sl, '1');
+    if (geldigeEmail(BEHEER.BEHEERDER_EMAIL)) MailApp.sendEmail(BEHEER.BEHEERDER_EMAIL, '🧹 Ruim oude versies op (' + aantal + ' van 200)', VERSIE_UITLEG.join('\n'));
+  }
+  return aantal;
 }
 
 function updaterHaal(pad) {
@@ -753,6 +778,7 @@ function updaterApi(methode, pad, body) {
   const code = r.getResponseCode(), tekst = r.getContentText();
   if (code >= 300) {
     if (/has not been used|disabled|PERMISSION_DENIED/i.test(tekst)) throw new Error('Apps Script API weigert (' + code + '). Staat de API aan op script.google.com/home/usersettings en staat stuk 3 (appsscript.json) erin? Google zegt: ' + tekst.replace(/\s+/g, ' ').slice(0, 250));
+    if (/version/i.test(tekst) && /(limit|maximum|exceed|200)/i.test(tekst)) throw new Error('Te veel oude versies (max 200). ' + VERSIE_UITLEG.slice(1).join(' '));
     throw new Error('Apps Script API ' + code + ': ' + tekst.slice(0, 300));
   }
   return JSON.parse(tekst || '{}');

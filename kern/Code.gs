@@ -469,11 +469,25 @@ function stuurMail(klant, onderwerp, regels) {
     MailApp.sendEmail({ to: naar, subject: '[' + klant.KLANT_NAAM_KORT + '] ' + onderwerp, body: schoneRegels.join('\n'),
       htmlBody: mailHtml(klant, onderwerp, schoneRegels), name: klant.KLANT_NAAM_KORT + ' · Vaklijn',
       replyTo: geldigeEmail(BEHEER.ANTWOORD_EMAIL) ? BEHEER.ANTWOORD_EMAIL : undefined });
+    mailQuotumCheck();
     return true;
   } catch (err) {
     logFout(klant.KLANT_ID, 'melding', 'e-mail mislukt: ' + (err.message || err), onderwerp);
     return false;
   }
+}
+
+/** Google stuurt maar een beperkt aantal mails per dag. Bijna op? Dan 1 waarschuwing per dag, zodat er geen meldingen verloren gaan. */
+function mailQuotumCheck() {
+  if (!MailApp.getRemainingDailyQuota) return;
+  const over = MailApp.getRemainingDailyQuota();
+  if (over > 20) return;
+  const p = PropertiesService.getScriptProperties(), sl = 'quotum:' + Utilities.formatDate(new Date(), 'Europe/Amsterdam', 'yyyy-MM-dd');
+  if (p.getProperty(sl)) return;
+  p.setProperty(sl, '1');
+  if (geldigeEmail(BEHEER.BEHEERDER_EMAIL)) MailApp.sendEmail(BEHEER.BEHEERDER_EMAIL, '📮 Bijna geen mails meer over vandaag (' + over + ')',
+    'Google laat je vandaag nog maar ' + over + ' mails sturen. Daarna krijgen klanten hun meldingen niet meer per mail (ze staan wel in het spreadsheet).\n' +
+    'Oplossing: Google Workspace (ongeveer 7 euro per maand) geeft 1500 mails per dag.');
 }
 
 /** Simpele, rustige mail: kleurstreep, grote titel, belknop, een paar regels. */

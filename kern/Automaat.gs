@@ -216,6 +216,67 @@ function telnyxNummers() {
   return uit;
 }
 
+/**
+ * Doorverbinden bij spoed gaat via Telnyx naar het 06 van de vakman. Telnyx belt standaard alleen naar de VS en Canada.
+ * Dit zet bellen naar Nederland aan en koppelt het uitgaande profiel aan de verbinding van de nummers. Elke ochtend, tot het klaar is.
+ */
+function telnyxUitgaandRegelen() {
+  if (!prop('TELNYX_SLEUTEL') || prop('TELNYX_UIT_OK')) return 'niets te doen';
+  const nr = telnyx('get', '/phone_numbers?page%5Bsize%5D=250');
+  if (nr.code !== 200 || !nr.body || !Array.isArray(nr.body.data)) return 'nummers ophalen mislukt';
+  const verbindingen = [];
+  nr.body.data.forEach(function (n) { if (n && n.connection_id && verbindingen.indexOf(String(n.connection_id)) < 0) verbindingen.push(String(n.connection_id)); });
+  if (!verbindingen.length) return 'nog geen gekoppeld nummer'; // eerst importeert Vapi het nummer, dan pas is er een verbinding
+  const fouten = [];
+  const metNL = function (p) {
+    const lijst = (p.whitelisted_destinations || ['US', 'CA']).slice();
+    if (lijst.indexOf('NL') >= 0) return true;
+    lijst.push('NL');
+    const r = telnyx('patch', '/outbound_voice_profiles/' + p.id, { name: p.name, whitelisted_destinations: lijst });
+    if (r.code >= 300) { fouten.push('Bellen naar Nederland aanzetten lukte niet (' + r.code + '): ' + JSON.stringify(r.body).slice(0, 300)); return false; }
+    return true;
+  };
+  const pr = telnyx('get', '/outbound_voice_profiles?page%5Bsize%5D=250');
+  const profielen = (pr.body && pr.body.data) || [];
+  let eigen = profielen.filter(function (p) { return p.name === 'Vaklijn'; })[0] || null;
+  verbindingen.forEach(function (cid) {
+    const c = telnyx('get', '/connections/' + encodeURIComponent(cid));
+    const d = c.body && c.body.data;
+    if (c.code !== 200 || !d) { fouten.push('Verbinding ' + cid + ' niet gevonden (' + c.code + ').'); return; }
+    if (d.outbound_voice_profile_id) {
+      const p = profielen.filter(function (x) { return String(x.id) === String(d.outbound_voice_profile_id); })[0];
+      if (p) metNL(p); else fouten.push('Uitgaand profiel ' + d.outbound_voice_profile_id + ' niet gevonden.');
+      return;
+    }
+    if (!eigen) {
+      const n = telnyx('post', '/outbound_voice_profiles', { name: 'Vaklijn', whitelisted_destinations: ['NL'] });
+      if (n.code >= 300 || !n.body || !n.body.data) { fouten.push('Uitgaand profiel maken lukte niet (' + n.code + '): ' + JSON.stringify(n.body).slice(0, 300)); return; }
+      eigen = n.body.data;
+    } else if (!metNL(eigen)) return;
+    const soort = String(d.record_type || '');
+    let r;
+    if (soort === 'fqdn_connection') r = telnyx('patch', '/fqdn_connections/' + cid, { outbound: { outbound_voice_profile_id: String(eigen.id) } });
+    else if (soort === 'credential_connection') r = telnyx('patch', '/credential_connections/' + cid, { outbound: { outbound_voice_profile_id: String(eigen.id) } });
+    else if (soort === 'call_control_application') r = telnyx('patch', '/call_control_applications/' + cid, { application_name: d.connection_name, webhook_event_url: d.webhook_event_url, outbound: { outbound_voice_profile_id: String(eigen.id) } });
+    else { fouten.push('Onbekende soort verbinding: ' + soort); return; }
+    if (r.code >= 300) fouten.push('Profiel koppelen lukte niet (' + r.code + '): ' + JSON.stringify(r.body).slice(0, 300));
+  });
+  if (!fouten.length) {
+    zetProp('TELNYX_UIT_OK', vandaagTekst());
+    beheerMail('✅ Doorverbinden bij spoed staat klaar', ['Telnyx mag nu naar Nederlandse nummers bellen. Bij spoed kan de telefoniste doorverbinden naar het 06 van de vakman.']);
+    return 'klaar';
+  }
+  const sl = 'telnyxuit:' + vandaagTekst();
+  if (!prop(sl)) {
+    zetProp(sl, '1');
+    beheerMail('⚠️ Doorverbinden bij spoed werkt nog niet', ['Bij spoed moet Telnyx naar het 06 van de vakman bellen. Dat kon ik niet helemaal zelf aanzetten.',
+      'Doe dit 1 keer in Telnyx (portal.telnyx.com):', '1. Voice → Outbound Voice Profiles → open het profiel (of maak "Vaklijn").',
+      '2. Zet bij Destinations ook Netherlands aan.', '3. Klik "Add connections/apps to profile", kies Vapi en sla op.',
+      'Vraagt Telnyx om "Level 2 verification"? Doe die (Account → Verifications). Daarna gaat de rest vanzelf.', '', 'Wat Telnyx zei:'].concat(fouten));
+  }
+  return 'fout: ' + fouten.join(' | ');
+}
+
 function nummerRijen() {
   const sh = blad(TAB_NUMMERS, KOP_NUMMERS);
   return sh.getDataRange().getValues().slice(1).map(function (r, i) {
@@ -684,6 +745,7 @@ function klantStoppenMenu() {
 function automaatRonde(nu) {
   const vandaag = fmt(nu, 'yyyy-MM-dd');
   try { synchroniseerNummers(); afkoelenKlaar(); bijkopen(); } catch (err) { logFout('', 'nummers', String(err && err.message || err), ''); }
+  try { telnyxUitgaandRegelen(); } catch (err) { logFout('', 'telnyx-uitgaand', String(err && err.message || err), ''); }
   alleKlanten().forEach(function (k) {
     const id = String(k.KLANT_ID);
     try {
@@ -732,6 +794,7 @@ function spoedVan(k) { return String(k.TELEFOON || '').replace(/^'/, ''); }
 function uurRonde() {
   try { stripePollen(); } catch (err) { logFout('', 'stripe', String(err && err.message || err), ''); }
   try { assistentenBijwerken(false); } catch (err) { logFout('', 'assistenten-bijwerken', String(err && err.message || err), ''); }
+  try { telnyxUitgaandRegelen(); } catch (err) { logFout('', 'telnyx-uitgaand', String(err && err.message || err), ''); }
   try {
     alleKlanten().filter(function (k) { return String(k.STATUS) === 'wacht op nummer'; })
       .forEach(function (k) { koppelNummer(String(k.KLANT_ID)); });

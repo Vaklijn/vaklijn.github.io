@@ -146,6 +146,9 @@ section { padding-top: 64px; display: grid; gap: 22px; }
 .vraag summary:focus-visible { outline: 2px solid var(--koper); outline-offset: 4px; border-radius: 4px; }
 .vraag p { padding: 0 0 18px; color: var(--zacht); }
 
+.startknop { display: inline-flex; align-items: center; justify-content: center; gap: 10px; justify-self: start; font: 700 17px var(--tekst); color: #ffffff; background: #9a5520; border-radius: 14px; padding: 15px 22px; text-decoration: none; }
+.startknop:focus-visible { outline: 3px solid var(--navy); outline-offset: 3px; }
+.startknop.licht { background: #ffffff; color: #1b355f; margin-top: 6px; }
 .slot { margin-top: 64px; background: var(--knop); color: var(--knop-tekst); border-radius: 22px; padding: 32px 24px; display: grid; gap: 12px; }
 .slot h2 { color: var(--knop-tekst); }
 .slot p { opacity: .85; }
@@ -193,10 +196,11 @@ footer { margin-top: 28px; line-height: 1.9; font-size: 13px; color: var(--zacht
       <button type="button" id="demo-knop" class="demoknop"><span class="golf" aria-hidden="true"></span><span id="demo-tekst">Praat nu met de demo</span></button>
       <p id="demo-uitleg" class="zacht">Gratis en zonder bellen. Je praat via de microfoon van je telefoon of computer. Doe alsof je een klant bent met een lekkende kraan.</p>
     </div>
-    <p class="live"><span class="stip" aria-hidden="true"></span>Vandaag aanmelden is vandaag live</p>
+    <a class="startknop" href="aanmelden.html">Start je gratis maand <span aria-hidden="true">→</span></a>
+    <p class="live"><span class="stip" aria-hidden="true"></span>Binnen een paar minuten live</p>
     <div class="feiten">
       <div><b>24/7</b><span>bereikbaar, ook 's avonds en in het weekend</span></div>
-      <div><b>Vandaag</b><span>al live, na één kort gesprek</span></div>
+      <div><b>5 min</b><span>en je telefoniste staat klaar</span></div>
       <div><b>1 maand</b><span>gratis proberen</span></div>
     </div>
   </div>
@@ -260,17 +264,17 @@ footer { margin-top: 28px; line-height: 1.9; font-size: 13px; color: var(--zacht
         <li><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Onbeperkt opnemen, dag en nacht</span></li>
         <li><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Spoed direct doorverbonden naar je 06</span></li>
         <li><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Een mail na elk gesprek</span></li>
-        <li><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Wij stellen alles voor je in, dezelfde dag nog</span></li>
+        <li><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Zelf aanmelden in 2 minuten, meteen klaar</span></li>
       </ul>
       <p class="lint">Eerste maand gratis. Daarna maandelijks opzegbaar, zonder contract.</p>
     </div>
   </section>
 
   <section aria-labelledby="startkop">
-    <div class="sectiekop"><span class="oog">Starten</span><h2 id="startkop">Vandaag nog live, in drie stappen</h2></div>
+    <div class="sectiekop"><span class="oog">Starten</span><h2 id="startkop">Binnen een paar minuten live, in drie stappen</h2></div>
     <ol class="start">
-      <li><div><h3>Je geeft je gegevens door</h3><p>Je bedrijfsnaam, je vak, je plaats, je e-mail en je 06. Meer is het niet.</p></div></li>
-      <li><div><h3>Wij zetten Vaklijn voor je klaar</h3><p>Afgestemd op jouw vak en jouw werkgebied. Meestal binnen een uur klaar.</p></div></li>
+      <li><div><h3>Je vult één formulier in</h3><p>Je bedrijfsnaam, je vak, je plaats, je e-mail en je 06. Meer is het niet. Het kost 2 minuten.</p></div></li>
+      <li><div><h3>Je klikt op de link in je mail</h3><p>Je telefoniste staat meteen klaar, afgestemd op jouw vak en werkgebied. Je krijgt je eigen Vaklijn-nummer.</p></div></li>
       <li><div><h3>Je zet één keer je telefoon door</h3><p>Je krijgt van ons één code. Die typ je in je telefoon, alsof je belt. Vanaf dat moment mis je geen klant meer.</p></div></li>
     </ol>
   </section>
@@ -282,14 +286,15 @@ footer { margin-top: 28px; line-height: 1.9; font-size: 13px; color: var(--zacht
       <details class="vraag"><summary>Moet ik Google Agenda hebben?</summary><p>Nee. Standaard krijg je een mail en bel je de klant zelf terug om een tijd te kiezen. Wil je dat Vaklijn ook afspraken plant, dan krijg je een agenda die je op je eigen telefoon zet.</p></details>
       <details class="vraag"><summary>Wat als ze iets niet verstaat?</summary><p>Dan vraagt ze het nog een keer. Lukt het dan nog niet, dan noteert ze wat ze heeft en krijg je een mail om terug te bellen.</p></details>
       <details class="vraag"><summary>Noemt ze prijzen?</summary><p>Alleen je voorrijkosten, als je die opgeeft. Andere bedragen bespreek je zelf met de klant.</p></details>
-      <details class="vraag"><summary>Kan ik stoppen wanneer ik wil?</summary><p>Ja. Eén bericht is genoeg. Je krijgt dan een code om het doorschakelen weer uit te zetten.</p></details>
+      <details class="vraag"><summary>Kan ik stoppen wanneer ik wil?</summary><p>Ja. Via de link in je maandmail, of met één bericht. Je krijgt dan een code om het doorschakelen weer uit te zetten.</p></details>
     </div>
   </section>
 
   <div class="slot">
     <span class="oog" style="color:#f0b47e">Probeer het zelf</span>
     <h2>Vandaag starten, de eerste maand gratis</h2>
-    <p>Bel de demo en hoor zelf hoe Vaklijn opneemt. Bevalt het, dan staat Vaklijn vandaag nog voor je klaar. Geen contract, geen opstartkosten.</p>
+    <p>Praat met de demo en hoor zelf hoe Vaklijn opneemt. Bevalt het? Meld je aan en je telefoniste staat binnen een paar minuten klaar. Geen contract, geen opstartkosten.</p>
+    <a class="startknop licht" href="aanmelden.html">Start je gratis maand <span aria-hidden="true">→</span></a>
     <p class="wie">Rayan Kadiri · Vaklijn · Roermond</p>
     <div class="contact">
       <div class="crij"><span class="clabel">Bellen of WhatsApp</span><span class="cwaarde" id="c-tel">06 45 22 77 79</span><button type="button" class="kopie" data-kopie="0645227779">Kopieer</button></div>
@@ -314,13 +319,13 @@ footer { margin-top: 28px; line-height: 1.9; font-size: 13px; color: var(--zacht
     <h2>3. Proefmaand, prijs en betalen</h2>
     <ul>
       <li>De eerste maand is gratis. Na de proefmaand stopt Vaklijn vanzelf, tenzij je laat weten dat je door wilt.</li>
-      <li>Daarna kost Vaklijn € 99 per maand. Je betaalt vooraf, per maand.</li>
-      <li>Betaal je niet op tijd, dan mogen wij Vaklijn op pauze zetten tot er betaald is.</li>
+      <li>Daarna kost Vaklijn € 99 per maand. Je betaalt vooraf, per maand, automatisch via onze betaalpartner Stripe (bijvoorbeeld met iDEAL, automatische incasso of creditcard). Je krijgt elke maand een factuur per mail.</li>
+      <li>Lukt een betaling niet, dan proberen we het nog een paar keer en krijg je een mail. Lukt het dan nog niet, of zet je na de gratis maand geen betaling klaar, dan stopt Vaklijn vanzelf. Je krijgt daarover altijd eerst een mail.</li>
       <li>Een prijswijziging melden we minstens één maand van tevoren. Je mag dan opzeggen.</li>
     </ul>
 
     <h2>4. Opzeggen</h2>
-    <p>Je kunt elke maand opzeggen met één bericht via WhatsApp of e-mail. Vaklijn stopt aan het einde van de maand waarvoor je hebt betaald. Je krijgt een code om het doorschakelen van je telefoon weer uit te zetten.</p>
+    <p>Je kunt elke maand opzeggen via de link in je maandmail, of met één bericht via WhatsApp of e-mail. Vaklijn stopt aan het einde van de maand waarvoor je hebt betaald. Je krijgt een code om het doorschakelen van je telefoon weer uit te zetten.</p>
 
     <h2>5. Wat je van Vaklijn mag verwachten</h2>
     <ul>
@@ -343,7 +348,7 @@ footer { margin-top: 28px; line-height: 1.9; font-size: 13px; color: var(--zacht
     <ul>
       <li>We gebruiken de gegevens van bellers alleen om hun vraag aan jou door te geven, en voor niets anders.</li>
       <li>Alleen jij en Rayan Kadiri (voor hulp en onderhoud) kunnen de gegevens zien. We houden ze geheim.</li>
-      <li>We gebruiken deze diensten van andere bedrijven ("subverwerkers"): Vapi (telefonie en assistent), OpenAI (taalmodel), Microsoft Azure (stem), Deepgram (spraak naar tekst), Google (opslag, e-mail en agenda) en het Kadaster via PDOK (adrescontrole, alleen postcode en huisnummer). Sommige van deze bedrijven zitten buiten de Europese Unie. We laten je vooraf weten als we een nieuwe dienst gaan gebruiken.</li>
+      <li>We gebruiken deze diensten van andere bedrijven ("subverwerkers"): Vapi (telefonie en assistent), Twilio (telefoonnummers), OpenAI (taalmodel), Microsoft Azure (stem), Deepgram (spraak naar tekst), Google (opslag, e-mail en agenda) en het Kadaster via PDOK (adrescontrole, alleen postcode en huisnummer). Sommige van deze bedrijven zitten buiten de Europese Unie. We laten je vooraf weten als we een nieuwe dienst gaan gebruiken.</li>
       <li>Er wordt geen geluidsopname bewaard. De tekst van het gesprek en de gegevens worden na 12 maanden automatisch verwijderd. Stop je met Vaklijn, dan verwijderen we je gegevens binnen 30 dagen, tenzij je vraagt ze eerst naar jou te sturen.</li>
       <li>Merken we een datalek, dan laten we het je binnen 48 uur weten, zodat jij kunt beslissen of je het moet melden.</li>
       <li>We helpen je als een beller zijn gegevens wil inzien, laten verbeteren of laten verwijderen.</li>
@@ -368,14 +373,14 @@ footer { margin-top: 28px; line-height: 1.9; font-size: 13px; color: var(--zacht
     <h2>Welke gegevens?</h2>
     <ul>
       <li>Van bellers: naam, telefoonnummer, adres, de vraag of het probleem, een korte samenvatting en de tekst van het gesprek. Er wordt geen geluidsopname bewaard.</li>
-      <li>Van klanten van Vaklijn: bedrijfsnaam, e-mailadres, 06-nummer, plaats en betaalgegevens.</li>
+      <li>Van klanten van Vaklijn: bedrijfsnaam, e-mailadres, 06-nummer, plaats en betaalgegevens. Betalingen lopen via Stripe; wij zien en bewaren geen pas- of rekeningnummers.</li>
     </ul>
 
     <h2>Waarom?</h2>
     <p>Om uw vraag door te geven aan de vakman, zodat hij u kan helpen of terugbellen. Bij een spoedgeval verbinden we u door. Van klanten gebruiken we de gegevens om de dienst te leveren en te laten betalen. We verkopen geen gegevens en gebruiken ze niet voor reclame.</p>
 
     <h2>Wie ziet uw gegevens?</h2>
-    <p>De vakman die u belde, en Rayan Kadiri voor hulp en onderhoud. Daarnaast gebruiken we diensten van andere bedrijven om Vaklijn te laten werken: Vapi, OpenAI, Microsoft Azure, Deepgram, Google en het Kadaster (PDOK). Sommige van deze bedrijven zitten buiten de Europese Unie, onder andere in de Verenigde Staten. Zij mogen uw gegevens alleen gebruiken om hun dienst aan ons te leveren.</p>
+    <p>De vakman die u belde, en Rayan Kadiri voor hulp en onderhoud. Daarnaast gebruiken we diensten van andere bedrijven om Vaklijn te laten werken: Vapi, Twilio, OpenAI, Microsoft Azure, Deepgram, Google en het Kadaster (PDOK). Sommige van deze bedrijven zitten buiten de Europese Unie, onder andere in de Verenigde Staten. Zij mogen uw gegevens alleen gebruiken om hun dienst aan ons te leveren.</p>
 
     <h2>Hoe lang?</h2>
     <p>Gegevens van gesprekken worden na 12 maanden automatisch verwijderd. Gegevens van klanten bewaren we zolang ze klant zijn, en daarna alleen wat de wet verplicht (bijvoorbeeld voor de belasting).</p>

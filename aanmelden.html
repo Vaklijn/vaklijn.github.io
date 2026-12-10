@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Aanmelden – Vaklijn</title>
+<meta name="description" content="Meld je aan voor Vaklijn. Binnen een paar minuten neemt je digitale telefoniste op. Eerste maand gratis.">
+<meta name="format-detection" content="telephone=no, address=no">
+<link rel="icon" href="vaklijn-icoon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="vaklijn-icoon.png">
+<meta property="og:title" content="Aanmelden bij Vaklijn – eerste maand gratis">
+<meta property="og:description" content="Binnen een paar minuten neemt je digitale telefoniste op.">
+<meta property="og:image" content="https://vaklijn.github.io/vaklijn-deel.png">
+<meta property="og:url" content="https://vaklijn.github.io/aanmelden.html">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Manrope:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="stijl.css">
+</head>
+<body>
+<div class="wrap">
+  <a class="balk" href="./"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="120" fill="#1b355f"/><path d="M128 270 L214 356 L360 196" fill="none" stroke="#ffffff" stroke-width="66" stroke-linecap="round" stroke-linejoin="round"/><circle cx="404" cy="126" r="40" fill="#c0742f"/></svg>Vaklijn</a>
+
+  <div id="stap-formulier">
+    <h1>Start je gratis maand</h1>
+    <p class="zacht">Vul dit in, klik op de link in je mail, en je telefoniste staat klaar. Het kost je 2 minuten. Je betaalt de eerste maand niks.</p>
+
+    <form id="formulier" novalidate>
+      <label>Naam van je bedrijf
+        <input name="naam" required maxlength="60" autocomplete="organization" placeholder="Installatiebedrijf De Vries"></label>
+      <label>Je vak
+        <select name="vak" required>
+          <option value="Installateur / loodgieter">Installateur / loodgieter</option>
+          <option value="Elektricien">Elektricien</option>
+          <option value="Dakdekker">Dakdekker</option>
+          <option value="Schilder">Schilder</option>
+          <option value="Timmerman / klusbedrijf">Timmerman / klusbedrijf</option>
+          <option value="Hovenier">Hovenier</option>
+        </select></label>
+      <label>Plaats <small>Waar je vooral werkt</small>
+        <input name="plaats" required maxlength="60" autocomplete="address-level2" placeholder="Roermond"></label>
+      <label>E-mailadres <small>Hier komt na elk gesprek een mail</small>
+        <input name="email" type="email" required maxlength="120" autocomplete="email" inputmode="email" placeholder="info@devries.nl"></label>
+      <label>Je 06-nummer <small>Hierop bellen we je bij spoed</small>
+        <input name="spoednummer" type="tel" required maxlength="20" autocomplete="tel" inputmode="tel" placeholder="0612345678"></label>
+      <label>Wanneer werk je?
+        <select name="werktijden">
+          <option value="ma-vr 08:00-17:00">Maandag t/m vrijdag, 8:00 – 17:00</option>
+          <option value="ma-vr 07:30-16:30">Maandag t/m vrijdag, 7:30 – 16:30</option>
+          <option value="ma-vr 08:00-17:00; za 09:00-13:00">Ma t/m vr 8:00 – 17:00 en zaterdag 9:00 – 13:00</option>
+        </select></label>
+      <label>Voorrijkosten <small>Mag leeg. Alleen dit bedrag noemt de telefoniste.</small>
+        <input name="voorrijkosten" inputmode="decimal" maxlength="8" placeholder="Bijvoorbeeld 45"></label>
+      <div class="verstopt" aria-hidden="true"><label>Laat dit leeg<input name="website" tabindex="-1" autocomplete="off"></label></div>
+      <label class="vink"><input type="checkbox" name="akkoord" required>
+        <span>Ik ga akkoord met de <a href="./#voorwaarden" target="_blank" rel="noopener">voorwaarden</a> en de <a href="./#privacy" target="_blank" rel="noopener">privacyverklaring</a>.</span></label>
+      <p id="fout" class="fout" role="alert" hidden></p>
+      <button class="groot" type="submit" id="knop">Aanmelden, eerste maand gratis</button>
+      <p class="zacht" style="font-size:14px;text-align:center;margin:0">Geen contract. Elke maand opzegbaar. Daarna € 99 per maand.</p>
+    </form>
+  </div>
+
+  <div id="stap-klaar" class="kaart" hidden>
+    <span class="oog">Bijna klaar</span>
+    <h1>Kijk in je mail</h1>
+    <p>We hebben een mail gestuurd naar <b id="klaar-mail"></b>.</p>
+    <ol class="stappen">
+      <li><b>1</b><span>Open de mail van Vaklijn. Niks gekregen? Kijk ook even bij spam.</span></li>
+      <li><b>2</b><span>Klik op de knop in de mail. Je telefoniste staat dan meteen klaar.</span></li>
+      <li><b>3</b><span>Je krijgt je eigen nummer en één code voor je telefoon. Klaar.</span></li>
+    </ol>
+  </div>
+
+  <p class="voet">Vragen? Bel of app <span>06 45 22 77 79</span> of mail info.vaklijn@gmail.com</p>
+</div>
+
+<script>
+(function () {
+  var URL_APP = 'https://script.google.com/macros/s/AKfycbzlcJxCIQhaDJ-H_zvURLFWvDq9QqcTEqa3FUvgFOMkcCqAoXLt_dcNhkcrsWJ36FnWjg/exec';
+  var f = document.getElementById('formulier'), knop = document.getElementById('knop'), fout = document.getElementById('fout');
+  function toonFout(t) { fout.textContent = t; fout.hidden = false; fout.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  function controle(d) {
+    var uit = [];
+    if (d.naam.trim().length < 2) uit.push('Vul de naam van je bedrijf in.');
+    if (d.plaats.trim().length < 2) uit.push('Vul je plaats in.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email.trim())) uit.push('Je e-mailadres klopt niet.');
+    var tel = d.spoednummer.replace(/[^\d+]/g, '').replace(/^00/, '+').replace(/^\+31/, '0');
+    if (!/^0\d{9}$/.test(tel)) uit.push('Je 06-nummer klopt niet (10 cijfers, bijvoorbeeld 0612345678).');
+    if (!d.akkoord) uit.push('Vink aan dat je akkoord gaat met de voorwaarden.');
+    return uit;
+  }
+  f.addEventListener('submit', function (e) {
+    e.preventDefault();
+    fout.hidden = true;
+    var d = {
+      naam: f.naam.value, vak: f.vak.value, plaats: f.plaats.value, email: f.email.value, spoednummer: f.spoednummer.value,
+      werktijden: f.werktijden.value, voorrijkosten: f.voorrijkosten.value, website: f.website.value, akkoord: f.akkoord.checked
+    };
+    var fouten = controle(d);
+    if (fouten.length) { toonFout(fouten.join(' ')); return; }
+    knop.disabled = true; knop.textContent = 'Even geduld…';
+    // text/plain: zo kan de browser het direct naar Google sturen, zonder extra toestemmingsvraag.
+    fetch(URL_APP + '?actie=aanmelden', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(d) })
+      .then(function (r) { return r.json(); })
+      .then(function (r) {
+        if (r && r.ok) {
+          document.getElementById('klaar-mail').textContent = d.email.trim().toLowerCase();
+          document.getElementById('stap-formulier').hidden = true;
+          document.getElementById('stap-klaar').hidden = false;
+          window.scrollTo(0, 0);
+        } else {
+          var t = (r && r.fout) || '';
+          if (!t || t === 'geen toegang') t = 'Aanmelden lukt nu even niet. Stuur een WhatsApp naar 06 45 22 77 79, dan zetten we het voor je klaar.';
+          toonFout(t);
+        }
+      })
+      .catch(function () { toonFout('Geen verbinding. Check je internet en probeer het nog een keer.'); })
+      .then(function () { knop.disabled = false; knop.textContent = 'Aanmelden, eerste maand gratis'; });
+  });
+})();
+</script>
+</body>
+</html>

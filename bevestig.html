@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bevestigen – Vaklijn</title>
+<meta name="robots" content="noindex">
+<meta name="format-detection" content="telephone=no, address=no">
+<link rel="icon" href="vaklijn-icoon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="vaklijn-icoon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Manrope:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="stijl.css">
+</head>
+<body>
+<div class="wrap">
+  <a class="balk" href="./"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="120" fill="#1b355f"/><path d="M128 270 L214 356 L360 196" fill="none" stroke="#ffffff" stroke-width="66" stroke-linecap="round" stroke-linejoin="round"/><circle cx="404" cy="126" r="40" fill="#c0742f"/></svg>Vaklijn</a>
+
+  <div class="kaart" aria-live="polite">
+    <div id="bezig">
+      <div class="laad" aria-hidden="true"></div>
+      <span class="oog">Even geduld</span>
+      <h1>Je telefoniste wordt klaargezet</h1>
+      <p class="zacht">Dit duurt meestal 10 tot 20 seconden. Sluit deze pagina niet.</p>
+    </div>
+    <div id="uitslag" hidden>
+      <span class="oog" id="u-oog">Vaklijn</span>
+      <h1 id="u-titel"></h1>
+      <div id="u-tekst"></div>
+      <button class="groot" type="button" id="opnieuw" hidden>Probeer het nog een keer</button>
+    </div>
+  </div>
+
+  <p class="voet">Vragen? Bel of app <span>06 45 22 77 79</span> of mail info.vaklijn@gmail.com</p>
+</div>
+
+<script>
+(function () {
+  var URL_APP = 'https://script.google.com/macros/s/AKfycbzlcJxCIQhaDJ-H_zvURLFWvDq9QqcTEqa3FUvgFOMkcCqAoXLt_dcNhkcrsWJ36FnWjg/exec';
+  var t = (new URLSearchParams(location.search).get('t') || '').trim();
+  var bezig = document.getElementById('bezig'), uitslag = document.getElementById('uitslag'), opnieuw = document.getElementById('opnieuw');
+  function toon(ok, titel, tekst, kanOpnieuw) {
+    bezig.hidden = true; uitslag.hidden = false;
+    document.getElementById('u-oog').textContent = ok ? 'Gelukt' : 'Vaklijn';
+    document.getElementById('u-oog').style.color = ok ? 'var(--groen)' : '';
+    document.getElementById('u-titel').textContent = titel;
+    var vak = document.getElementById('u-tekst'); vak.textContent = '';
+    (tekst || []).forEach(function (regel) { var p = document.createElement('p'); p.textContent = regel; vak.appendChild(p); });
+    opnieuw.hidden = !kanOpnieuw;
+  }
+  function start() {
+    bezig.hidden = false; uitslag.hidden = true;
+    if (!/^[0-9a-f]{32}$/.test(t)) { toon(false, 'Deze link klopt niet', ['Open de link opnieuw vanuit je mail. Werkt dat niet? Meld je opnieuw aan, dat duurt 2 minuten.']); return; }
+    fetch(URL_APP + '?actie=bevestig', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ t: t }) })
+      .then(function (r) { return r.json(); })
+      .then(function (r) {
+        if (r && r.titel) toon(!!r.ok, r.titel, r.tekst, !r.ok && /Bijna/.test(r.titel));
+        else toon(false, 'Bijna gelukt', ['Er ging iets mis aan onze kant. Probeer het over een paar minuten nog een keer.'], true);
+      })
+      .catch(function () { toon(false, 'Geen verbinding', ['Check je internet en probeer het nog een keer.'], true); });
+  }
+  opnieuw.addEventListener('click', start);
+  start();
+})();
+</script>
+</body>
+</html>

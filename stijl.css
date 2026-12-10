@@ -1,0 +1,50 @@
+/* Gedeelde stijl voor aanmelden.html en bevestig.html (zelfde kleuren als de homepagina). */
+:root {
+  --bg: #f7f6f2; --vlak: #ffffff; --inkt: #14202f; --zacht: #5b6574; --lijn: #e4e1d8;
+  --navy: #1b355f; --navy-zacht: #e9eef6; --koper: #b0682a; --rood: #b3261e; --rood-zacht: #fbeae8; --groen: #2e7d32;
+  --knop: #1b355f; --knop-tekst: #ffffff; --veld: #ffffff;
+  --kop: "Fraunces", Georgia, "Times New Roman", serif;
+  --tekst: "Manrope", -apple-system, "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #10151d; --vlak: #171e29; --inkt: #edf0f5; --zacht: #a2abb8; --lijn: #283242;
+  --navy: #9db7e3; --navy-zacht: #1c2638; --koper: #e0a06a; --rood: #ff8f87; --rood-zacht: #3a1d1b; --groen: #7ccf83;
+  --knop: #9db7e3; --knop-tekst: #10151d; --veld: #10151d; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #10151d; --vlak: #171e29; --inkt: #edf0f5; --zacht: #a2abb8; --lijn: #283242;
+  --navy: #9db7e3; --navy-zacht: #1c2638; --koper: #e0a06a; --rood: #ff8f87; --rood-zacht: #3a1d1b; --groen: #7ccf83;
+  --knop: #9db7e3; --knop-tekst: #10151d; --veld: #10151d; color-scheme: dark }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--inkt); font: 17px/1.6 var(--tekst); margin: 0;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 56px;
+  -webkit-font-smoothing: antialiased; }
+.wrap { max-width: 560px; margin: 0 auto; }
+.balk { display: flex; align-items: center; gap: 10px; padding: 22px 0 0; font: 600 24px var(--kop); color: var(--inkt); text-decoration: none; }
+.balk svg { width: 30px; height: 30px; flex: none; }
+h1 { font: 600 clamp(30px, 7vw, 42px)/1.1 var(--kop); letter-spacing: -0.02em; margin: 36px 0 10px; text-wrap: balance; }
+p { margin: 0 0 12px; }
+.zacht { color: var(--zacht); }
+.oog { font: 700 12px var(--tekst); letter-spacing: .14em; text-transform: uppercase; color: var(--koper); }
+form { display: grid; gap: 16px; margin-top: 22px; }
+label { display: grid; gap: 6px; font-weight: 600; font-size: 15.5px; }
+label small { font-weight: 500; color: var(--zacht); font-size: 13.5px; }
+input, select { width: 100%; font: inherit; font-size: 16px; padding: 12px 14px; border: 1px solid var(--lijn); border-radius: 10px; background: var(--veld); color: var(--inkt); min-width: 0; }
+input:focus, select:focus { outline: none; border-color: var(--navy); box-shadow: 0 0 0 3px color-mix(in srgb, var(--navy) 22%, transparent); }
+.vink { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: start; font-weight: 500; font-size: 15px; }
+.vink input { width: 20px; height: 20px; margin: 2px 0 0; padding: 0; accent-color: var(--navy); }
+.vink a, .link { color: var(--navy); font-weight: 700; }
+.verstopt { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+button.groot { font: 700 17px var(--tekst); color: var(--knop-tekst); background: var(--knop); border: 0; border-radius: 14px; padding: 16px 22px; cursor: pointer; width: 100%; }
+button.groot:focus-visible { outline: 3px solid var(--koper); outline-offset: 3px; }
+button.groot[disabled] { opacity: .65; cursor: wait; }
+.fout { background: var(--rood-zacht); color: var(--rood); border-radius: 10px; padding: 12px 14px; font-weight: 600; font-size: 15px; }
+.kaart { background: var(--vlak); border: 1px solid var(--lijn); border-radius: 18px; padding: 26px 22px; margin-top: 28px; }
+.kaart h1 { margin-top: 6px; }
+.stappen { margin: 18px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.stappen li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; font-size: 15.5px; color: var(--zacht); }
+.stappen b { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--navy-zacht); color: var(--navy); font-size: 13px; }
+.laad { width: 34px; height: 34px; border-radius: 50%; border: 4px solid var(--navy-zacht); border-top-color: var(--navy); margin: 8px 0 14px; }
+@media (prefers-reduced-motion: no-preference) { .laad { animation: draai 0.9s linear infinite; } }
+@keyframes draai { to { transform: rotate(360deg); } }
+.voet { margin-top: 28px; text-align: center; font-size: 13.5px; color: var(--zacht); }

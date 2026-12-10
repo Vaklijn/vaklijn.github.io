@@ -346,6 +346,8 @@ function koppelNummer(id) {
     if (!k) return '';
     if (k.NUMMER) return String(k.NUMMER).replace(/^'/, '');
     if (!k.VAPI_ASSISTANT_ID) return '';
+    // Testaanmelding (naam begint met TEST): nooit een echt nummer weggeven.
+    if (/^TEST\b/.test(String(k.KLANT_NAAM || ''))) { zetKolom(id, 'STATUS', 'test (geen nummer)'); return ''; }
     try { synchroniseerNummersZonderSlot(); afkoelenKlaar(); bijkopen(); } catch (err) { logFout(id, 'nummers', String(err && err.message || err), ''); }
     const vrij = vrijeNummers();
     let tijdelijk = false;

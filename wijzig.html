@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gegevens wijzigen – Vaklijn</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="format-detection" content="telephone=no, address=no">
+<link rel="icon" href="vaklijn-icoon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="vaklijn-icoon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Manrope:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="stijl.css">
+</head>
+<body>
+<div class="wrap">
+  <a class="balk" href="./"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="120" fill="#1b355f"/><path d="M128 270 L214 356 L360 196" fill="none" stroke="#ffffff" stroke-width="66" stroke-linecap="round" stroke-linejoin="round"/><circle cx="404" cy="126" r="40" fill="#c0742f"/></svg>Vaklijn</a>
+
+  <div id="laden" class="kaart" aria-live="polite">
+    <div class="laad" aria-hidden="true"></div>
+    <span class="oog">Even geduld</span>
+    <h1>Je gegevens worden geladen</h1>
+  </div>
+
+  <div id="melding" class="kaart" hidden aria-live="polite">
+    <span class="oog" id="m-oog">Vaklijn</span>
+    <h1 id="m-titel"></h1>
+    <p id="m-tekst"></p>
+    <button class="groot" type="button" id="m-knop" hidden></button>
+  </div>
+
+  <div id="stap-formulier" hidden>
+    <h1>Je gegevens</h1>
+    <p class="zacht">Pas aan wat niet klopt en klik op Opslaan. Je telefoniste gebruikt het meteen.</p>
+    <p class="zacht" id="wie"></p>
+
+    <form id="formulier" novalidate>
+      <label>Je vak
+        <select name="vak" id="vak"></select></label>
+      <label>Plaats <small>Waar je vooral werkt</small>
+        <input name="plaats" required maxlength="60" autocomplete="address-level2"></label>
+      <label>Wanneer werk je?
+        <select name="werktijden" id="werktijden"></select></label>
+      <label>Voorrijkosten <small>Mag leeg. Alleen dit bedrag noemt de telefoniste.</small>
+        <input name="voorrijkosten" inputmode="decimal" maxlength="8" placeholder="Bijvoorbeeld 45"></label>
+      <label>Je 06-nummer <small>Hierop bellen we je bij spoed</small>
+        <input name="spoednummer" type="tel" required maxlength="20" autocomplete="tel" inputmode="tel"></label>
+      <label>E-mailadres <small>Hier komt na elk gesprek een mail</small>
+        <input name="email" type="email" required maxlength="200" autocomplete="email" inputmode="email"></label>
+      <p id="fout" class="fout" role="alert" hidden></p>
+      <button class="groot" type="submit" id="knop">Opslaan</button>
+    </form>
+  </div>
+
+  <p class="voet">Vragen? Bel of app <span>06 45 22 77 79</span> of mail info.vaklijn@gmail.com</p>
+</div>
+
+<script>
+(function () {
+  var URL_APP = 'https://script.google.com/macros/s/AKfycbzlcJxCIQhaDJ-H_zvURLFWvDq9QqcTEqa3FUvgFOMkcCqAoXLt_dcNhkcrsWJ36FnWjg/exec';
+  var q = new URLSearchParams(location.search), K = q.get('k') || '', S = q.get('s') || '';
+  var TIJDEN = { 'ma-vr 08:00-17:00': 'Maandag t/m vrijdag, 8:00 – 17:00', 'ma-vr 07:30-16:30': 'Maandag t/m vrijdag, 7:30 – 16:30',
+    'ma-vr 08:00-17:00; za 09:00-13:00': 'Ma t/m vr 8:00 – 17:00 en zaterdag 9:00 – 13:00' };
+  var $ = function (id) { return document.getElementById(id); };
+  var f = $('formulier'), knop = $('knop'), fout = $('fout'), teller = 0;
+
+  // Vraag aan de server via een <script>-tag: werkt in elke browser, ook Safari.
+  function vraag(actie, data, klaar) {
+    var naam = 'vl_' + Date.now() + '_' + (teller++), el = document.createElement('script'), af = false;
+    var stop = function (r) {
+      if (af) return; af = true; clearTimeout(wacht);
+      try { delete window[naam]; } catch (e) { window[naam] = undefined; }
+      if (el.parentNode) el.parentNode.removeChild(el);
+      klaar(r);
+    };
+    var wacht = setTimeout(function () { stop(null); }, 25000);
+    window[naam] = function (r) { stop(r); };
+    el.onerror = function () { stop(null); };
+    el.src = URL_APP + '?actie=' + actie + '&k=' + encodeURIComponent(K) + '&s=' + encodeURIComponent(S) + '&cb=' + naam +
+      (data ? '&d=' + encodeURIComponent(JSON.stringify(data)) : '');
+    document.body.appendChild(el);
+  }
+
+  function melding(ok, titel, tekst, knopTekst, actie) {
+    $('laden').hidden = true; $('stap-formulier').hidden = true; $('melding').hidden = false;
+    $('m-oog').textContent = ok ? 'Gelukt' : 'Vaklijn';
+    $('m-oog').style.color = ok ? 'var(--groen)' : '';
+    $('m-titel').textContent = titel; $('m-tekst').textContent = tekst;
+    var b = $('m-knop'); b.hidden = !knopTekst; b.textContent = knopTekst || ''; b.onclick = actie || null;
+  }
+
+  function opties(sel, lijst, nu, label) {
+    sel.textContent = '';
+    lijst.forEach(function (w) { var o = document.createElement('option'); o.value = w; o.textContent = label ? (label[w] || w) : w; if (w === nu) o.selected = true; sel.appendChild(o); });
+  }
+
+  function laad() {
+    $('melding').hidden = true; $('laden').hidden = false;
+    if (!K || !/^[0-9a-f]{32}$/.test(S)) { melding(false, 'Deze link klopt niet', 'Open de link opnieuw vanuit je Vaklijn-mail. Werkt dat niet? Mail info.vaklijn@gmail.com.'); return; }
+    vraag('gegevens', null, function (r) {
+      if (!r) { melding(false, 'Dat lukte even niet', 'Controleer je internet en probeer het nog een keer.', 'Opnieuw proberen', laad); return; }
+      if (!r.ok) { melding(false, 'Deze link werkt niet', r.fout || 'Mail info.vaklijn@gmail.com.'); return; }
+      opties($('vak'), r.vakken, r.vak);
+      opties($('werktijden'), r.tijden, r.werktijden, TIJDEN);
+      f.plaats.value = r.plaats; f.voorrijkosten.value = r.voorrijkosten; f.spoednummer.value = r.spoednummer; f.email.value = r.email;
+      $('wie').textContent = r.naam + (r.nummer ? ' · Vaklijn-nummer ' + r.nummer : '');
+      $('laden').hidden = true; $('stap-formulier').hidden = false;
+    });
+  }
+
+  f.addEventListener('submit', function (e) {
+    e.preventDefault();
+    fout.hidden = true;
+    var d = { vak: f.vak.value, plaats: f.plaats.value.trim(), werktijden: f.werktijden.value, voorrijkosten: f.voorrijkosten.value.trim(),
+      spoednummer: f.spoednummer.value.trim(), email: f.email.value.trim() };
+    var tel = d.spoednummer.replace(/[\s\-().]/g, '').replace(/^\+31/, '0').replace(/^0031/, '0');
+    if (d.plaats.length < 2) return toonFout('Vul je plaats in.');
+    if (!/^06\d{8}$/.test(tel)) return toonFout('Je 06-nummer klopt niet (10 cijfers, bijvoorbeeld 0612345678).');
+    if (!/^[^\s@,]+@[^\s@,]+\.[a-z]{2,}([,;\s]+[^\s@,]+@[^\s@,]+\.[a-z]{2,})*$/i.test(d.email)) return toonFout('Je e-mailadres klopt niet.');
+    knop.disabled = true; knop.textContent = 'Bezig met opslaan…';
+    vraag('wijzig', d, function (r) {
+      knop.disabled = false; knop.textContent = 'Opslaan';
+      if (!r) return toonFout('Opslaan lukte even niet. Controleer je internet en probeer het nog een keer.');
+      if (!r.ok) return toonFout(r.fout || 'Opslaan lukte niet.');
+      melding(true, r.niks ? 'Alles klopte al' : 'Opgeslagen', r.niks ? 'Je hebt niks veranderd. Je telefoniste werkt gewoon door.'
+        : 'Je telefoniste gebruikt je nieuwe gegevens vanaf nu. Je krijgt ook een mail ter bevestiging.', 'Nog iets aanpassen', laad);
+    });
+  });
+  function toonFout(t) { fout.textContent = t; fout.hidden = false; fout.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  laad();
+})();
+</script>
+</body>
+</html>

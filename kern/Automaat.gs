@@ -25,6 +25,8 @@ const AUTO = {
   MAX_PER_UUR: 15,        // maximaal zoveel aanmeldingen per uur (tegen spam)
   SITE: 'https://vaklijn.com',
   CONTACT: 'info.vaklijn@gmail.com',
+  DEMO_ASSISTENT: '34b64977-52dc-4f16-8d70-347c81d185c9', // de demo op de website
+  PUBLIEKE_SLEUTEL: '74bd4e58-833d-467f-ab82-dae702c2cfa4', // staat in de website-code
 };
 const KOP_NUMMERS = ['Nummer', 'Vapi ID', 'Status', 'Klant', 'Sinds'];
 const TAB_NUMMERS = 'Nummers';
@@ -275,6 +277,28 @@ function telnyxUitgaandRegelen() {
       'Vraagt Telnyx om "Level 2 verification"? Doe die (Account → Verifications). Daarna gaat de rest vanzelf.', '', 'Wat Telnyx zei:'].concat(fouten));
   }
   return 'fout: ' + fouten.join(' | ');
+}
+
+/**
+ * De demo op de website gebruikt een openbare Vapi-sleutel. Zonder afscherming kan iedereen die sleutel kopiëren
+ * en op jouw kosten eigen gesprekken voeren. Dit zet elke openbare sleutel vast op alleen de demo-telefoniste,
+ * en de website-sleutel ook nog op alleen vaklijn.com.
+ */
+function publiekeSleutelsAfschermen() {
+  if (prop('PUBLIEK_OK') === AUTO.PUBLIEKE_SLEUTEL + '|' + AUTO.DEMO_ASSISTENT) return 'niets te doen';
+  const r = vapi('get', '/token?limit=100');
+  const lijst = Array.isArray(r.body) ? r.body : ((r.body && r.body.results) || []);
+  if (r.code !== 200) return 'ophalen mislukt (' + r.code + ')';
+  let site = false, mis = 0;
+  lijst.filter(function (t) { return t && t.tag === 'public'; }).forEach(function (t) {
+    const isSite = t.id === AUTO.PUBLIEKE_SLEUTEL || t.value === AUTO.PUBLIEKE_SLEUTEL;
+    const regels = { enabled: true, allowedAssistantIds: [AUTO.DEMO_ASSISTENT], allowTransientAssistant: false };
+    if (isSite) { regels.allowedOrigins = ['https://vaklijn.com', 'https://www.vaklijn.com', 'https://vaklijn.github.io']; site = true; }
+    const p = vapi('patch', '/token/' + encodeURIComponent(t.id), { restrictions: regels });
+    if (p.code >= 300) { mis++; logFout('', 'sleutel-afschermen', 'Vapi ' + p.code, JSON.stringify(p.body).slice(0, 500)); }
+  });
+  if (site && !mis) { zetProp('PUBLIEK_OK', AUTO.PUBLIEKE_SLEUTEL + '|' + AUTO.DEMO_ASSISTENT); return 'klaar'; }
+  return site ? 'deels mislukt' : 'website-sleutel niet gevonden';
 }
 
 function nummerRijen() {
@@ -795,6 +819,7 @@ function uurRonde() {
   try { stripePollen(); } catch (err) { logFout('', 'stripe', String(err && err.message || err), ''); }
   try { assistentenBijwerken(false); } catch (err) { logFout('', 'assistenten-bijwerken', String(err && err.message || err), ''); }
   try { telnyxUitgaandRegelen(); } catch (err) { logFout('', 'telnyx-uitgaand', String(err && err.message || err), ''); }
+  try { publiekeSleutelsAfschermen(); } catch (err) { logFout('', 'sleutel-afschermen', String(err && err.message || err), ''); }
   try {
     alleKlanten().filter(function (k) { return String(k.STATUS) === 'wacht op nummer'; })
       .forEach(function (k) { koppelNummer(String(k.KLANT_ID)); });

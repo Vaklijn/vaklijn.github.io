@@ -110,6 +110,12 @@ section { padding-top: 64px; display: grid; gap: 22px; }
 .mail dt, .mail dd { margin: 0; padding: 9px 0; border-top: 1px solid #ece9e1; }
 .mail dt { color: #6b7480; }
 .toestel .onder { margin-top: 14px; font-size: 14px; color: var(--zacht); text-align: center; max-width: 380px; }
+/* jouw melding na de demo */
+#jouw-melding { margin-top: 6px; padding: 22px 14px; }
+#jouw-melding h3 { margin: 0 0 14px; font-size: 18px; text-align: center; color: var(--navy); }
+.mail.spoed .streep { background: #b3261e; }
+.mail.spoed .soort { color: #b3261e; }
+.mail .sam { font-size: 14.5px; color: #3c4653; margin: 0; }
 
 /* voordelen */
 .raster { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1px; background: var(--lijn); border: 1px solid var(--lijn); border-radius: 18px; overflow: hidden; }
@@ -195,6 +201,21 @@ footer { margin-top: 28px; line-height: 1.9; font-size: 13px; color: var(--zacht
     <div class="demo">
       <button type="button" id="demo-knop" class="demoknop"><span class="golf" aria-hidden="true"></span><span id="demo-tekst">Praat nu met de demo</span></button>
       <p id="demo-uitleg" class="zacht">Gratis en zonder bellen. Je praat via de microfoon van je telefoon of computer. Doe alsof je een klant bent met een lekkende kraan.</p>
+      <div class="toestel" id="jouw-melding" hidden aria-live="polite">
+        <h3 id="jm-kop">Deze mail kreeg het bedrijf zojuist</h3>
+        <div class="mail" id="jm-mail">
+          <div class="kopregel"><span>Van: Vaklijn</span><span id="jm-tijd"></span></div>
+          <div class="streep"></div>
+          <div class="binnen">
+            <span class="soort" id="jm-soort">Bel terug</span>
+            <span class="naam" id="jm-naam"></span>
+            <div class="bel" id="jm-tel"></div>
+            <dl id="jm-dl"></dl>
+            <p class="sam" id="jm-sam"></p>
+          </div>
+        </div>
+        <p class="onder">Zo komt elk telefoontje bij je binnen, ook als je op een dak staat.</p>
+      </div>
     </div>
     <a class="startknop" href="aanmelden.html">Start je gratis maand <span aria-hidden="true">→</span></a>
     <p class="live"><span class="stip" aria-hidden="true"></span>Binnen een paar minuten live</p>
@@ -418,11 +439,45 @@ async function laad() {
   let V = mod.default; if (V && V.default) V = V.default;
   const v = new V(PUBLIEK);
   v.on('call-start', () => { clearTimeout(wacht); bezig = true; zet('bezig', 'Ophangen', 'Je bent verbonden. Zeg gewoon wat er aan de hand is.'); });
-  v.on('call-end', () => { bezig = false; zet('', 'Nog een keer proberen'); });
+  v.on('message', m => { try { vang(m); } catch (e) {} });
+  v.on('call-end', () => { bezig = false; zet('', 'Nog een keer proberen'); toonMelding(); });
   v.on('error', () => { bezig = false; zet('', 'Opnieuw proberen', 'Dat lukte niet. Sta de microfoon toe en probeer het opnieuw. Werkt het niet? Bel of app ons gerust.'); });
   return v;
 }
 let wacht = null;
+// "Zo ziet jouw melding eruit": pak de gegevens die de telefoniste doorgeeft (noteer_melding / maak_afspraak).
+let melding = null, afspraak = null;
+function argsVan(tc) { const f = tc && (tc.function || tc); let a = f && (f.arguments ?? f.parameters); if (typeof a === 'string') { try { a = JSON.parse(a); } catch (e) { a = null; } } return { naam: f && f.name, a: a || {} }; }
+function neem(tc) { const { naam, a } = argsVan(tc); if (naam === 'noteer_melding') melding = Object.assign({}, melding, a); if (naam === 'maak_afspraak') afspraak = Object.assign({}, afspraak, a); }
+function vang(m) {
+  if (!m || typeof m !== 'object') return;
+  (m.toolCallList || []).forEach(neem);
+  (m.toolWithToolCallList || []).forEach(t => neem(t.toolCall));
+  if (m.functionCall) neem(m.functionCall);
+  (m.messages || m.conversation || []).forEach(x => (x.tool_calls || x.toolCalls || []).forEach(neem));
+}
+const tekstVan = v => String(v ?? '').trim().slice(0, 300);
+function wanneer(start) { const d = new Date(String(start)); if (isNaN(d)) return tekstVan(start); return d.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' }) + ' om ' + d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }); }
+function toonMelding() {
+  const m = Object.assign({}, afspraak, melding);
+  if (!melding && !afspraak) return;
+  const $ = id => document.getElementById(id);
+  const spoed = m.spoed === true || m.spoed === 'true';
+  const plan = afspraak && afspraak.start ? wanneer(afspraak.start) : tekstVan(m.afspraak);
+  $('jm-mail').classList.toggle('spoed', spoed);
+  $('jm-kop').textContent = 'Deze mail kreeg ' + (BEDRIJF || 'het bedrijf') + ' zojuist';
+  $('jm-tijd').textContent = new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+  $('jm-soort').textContent = spoed ? 'Spoed: bel direct terug' : (plan ? 'Afspraak ingepland' : 'Bel terug');
+  $('jm-naam').textContent = tekstVan(m.naam) || 'Onbekende beller';
+  const tel = tekstVan(m.telefoon); $('jm-tel').textContent = tel; $('jm-tel').hidden = !tel;
+  const dl = $('jm-dl'); dl.textContent = '';
+  [['Wanneer', plan], ['Adres', tekstVan(m.adres)], ['Probleem', tekstVan(m.probleem)]].forEach(([k, v]) => {
+    if (!v) return; const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; dl.append(dt, dd);
+  });
+  const sam = tekstVan(m.samenvatting).replace(/^Demo voor [^:]*:\s*/, ''); $('jm-sam').textContent = sam; $('jm-sam').hidden = !sam;
+  const vak = $('jouw-melding'); vak.hidden = false;
+  try { vak.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+}
 knop.addEventListener('click', async () => {
   try {
     if (bezig && vapi) { vapi.stop(); return; }
@@ -430,6 +485,7 @@ knop.addEventListener('click', async () => {
     zet('laden', 'Verbinden…', 'Even geduld. Sta de microfoon toe als daarom gevraagd wordt.');
     clearTimeout(wacht);
     wacht = setTimeout(() => { if (knop.dataset.stand === 'laden') { try { vapi && vapi.stop(); } catch (e) {} bezig = false; zet('', 'Opnieuw proberen', 'Verbinden duurde te lang. Controleer je internet en probeer het opnieuw.'); } }, 25000);
+    melding = null; afspraak = null; document.getElementById('jouw-melding').hidden = true;
     if (!vapi) vapi = await laad();
     await vapi.start(DEMO, { variableValues: VARS });
   } catch (e) {

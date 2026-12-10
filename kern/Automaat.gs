@@ -1,0 +1,855 @@
+/**
+ * AUTOMAAT: alles wat vroeger met de hand moest.
+ *
+ *  1. Aanmelden    website-formulier -> bevestigmail -> klik -> telefoniste staat aan
+ *  2. Nummer       pakt vanzelf een vrij nummer (tabblad Nummers), koppelt het in Vapi, mailt doorschakel-uitleg
+ *  3. Live         eerste gesprek binnen? -> "Het werkt!"-mail. Na 2 dagen niks? -> herinnering
+ *  4. Betalen      Stripe (als gekoppeld): elk uur kijkt het systeem zelf bij Stripe. Betaald -> BETAALD_TOT schuift op. Opgezegd/niet betaald -> stoppen
+ *  5. Stoppen      nummer los, 30 dagen afkoelen, daarna weer vrij voor een nieuwe klant
+ *  6. Controles    elke ochtend: werkt alles? Zo niet -> mail naar jou. Maandag: weekoverzicht
+ *
+ * Instellingen (Script Properties, via het menu 📞 Telefoniste):
+ *   VAPI_KEY                verplicht
+ *   TELNYX_SLEUTEL          nummers vanuit Telnyx vanzelf in Vapi zetten (gewone 0475/085-nummers)
+ *   TWILIO_SID/TWILIO_TOKEN nummers vanuit Twilio vanzelf in Vapi zetten
+ *   TWILIO_BUNDLE/TWILIO_ADRES + AUTO_KOPEN=ja   nummers vanzelf bijkopen als de voorraad laag is
+ *   STRIPE_SLEUTEL, STRIPE_BETAALLINK, STRIPE_PORTAAL   automatisch betalen (geen webhook nodig)
+ */
+
+const AUTO = {
+  PRIJS: 99,              // euro per maand voor aanmeldingen via de website
+  VOORRAAD_MIN: 2,        // zoveel vrije nummers wil je altijd klaar hebben
+  AFKOEL_DAGEN: 30,       // een gestopt nummer gaat pas na zoveel dagen naar een nieuwe klant
+  HERINNER_UUR: 48,       // na zoveel uur zonder gesprek: herinnering doorschakelen
+  RESPIJT_DAGEN: 7,       // zoveel dagen na de betaaldatum zonder betaling -> stoppen (alleen met Stripe)
+  MAX_PER_UUR: 15,        // maximaal zoveel aanmeldingen per uur (tegen spam)
+  SITE: 'https://vaklijn.com',
+  CONTACT: 'info.vaklijn@gmail.com',
+};
+const KOP_NUMMERS = ['Nummer', 'Vapi ID', 'Status', 'Klant', 'Sinds'];
+const TAB_NUMMERS = 'Nummers';
+const EXTRA_KOLOMMEN = ['PLAATS', 'VOORRIJKOSTEN', 'WIJZIG_SLEUTEL', 'TELEFOON', 'NUMMER', 'VAPI_PHONE_ID', 'STATUS', 'AANGEMELD', 'EERSTE_GESPREK', 'STRIPE_KLANT', 'STRIPE_ABO', 'BRON', 'GESTOPT'];
+
+function prop(k) { return PropertiesService.getScriptProperties().getProperty(k) || ''; }
+function zetProp(k, v) { PropertiesService.getScriptProperties().setProperty(k, String(v)); }
+function wisProp(k) { const p = PropertiesService.getScriptProperties(); if (p.deleteProperty) p.deleteProperty(k); else p.setProperty(k, ''); }
+function stripeAan() { return !!prop('STRIPE_SLEUTEL'); }
+function vandaagTekst() { return fmt(new Date(), 'yyyy-MM-dd'); }
+function nationaal(n) { const s = String(n || '').replace(/^'/, ''); return /^\+31\d{9}$/.test(s) ? '0' + s.slice(3) : s; }
+function mooiNummer(n) {
+  const s = String(n || '');
+  if (/^\+316\d{8}$/.test(s)) return s.replace(/^\+31(6)(\d{4})(\d{4})$/, '0$1 $2 $3');
+  if (/^\+31(85|88|97)\d{7}$/.test(s)) return s.replace(/^\+31(\d{2})(\d{3})(\d{4})$/, '0$1 $2 $3');
+  // Netnummers met 2 cijfers (010, 020, 043...). Alle andere netnummers hebben er 3 (0475, 0478...).
+  const kort = ['10', '13', '15', '20', '23', '24', '26', '30', '33', '35', '36', '38', '40', '43', '45', '46', '50', '53', '55', '58', '70', '71', '72', '73', '74', '75', '76', '77', '78', '79'];
+  if (/^\+31\d{9}$/.test(s)) return kort.indexOf(s.slice(3, 5)) >= 0 ? s.replace(/^\+31(\d{2})(\d{3})(\d{4})$/, '0$1 $2 $3') : s.replace(/^\+31(\d{3})(\d{3})(\d{3})$/, '0$1 $2 $3');
+  return s;
+}
+
+// ===================== INGANG (vanuit doPost / doGet in Code.gs) =====================
+function automaatPost(actie, p, body) {
+  if (actie === 'aanmelden') return aanmelden(body || {});
+  if (actie === 'bevestig') return bevestig(String((body && body.t) || ''));
+  if (actie === 'gegevens') return gegevens(body || {});
+  if (actie === 'wijzig') return wijzig(body || {});
+  return { ok: false, fout: 'onbekende actie' };
+}
+
+function automaatGet(p) {
+  if (p.actie === 'bevestig') return pagina(bevestig(String(p.t || '')));
+  // De wijzig-pagina op de website haalt en stuurt gegevens met een <script>-tag (werkt ook in Safari).
+  if (p.actie === 'gegevens' || p.actie === 'wijzig') {
+    let d = {};
+    try { d = JSON.parse(String(p.d || '{}')) || {}; } catch (err) { d = {}; }
+    d.k = p.k; d.s = p.s;
+    const r = p.actie === 'gegevens' ? gegevens(d) : wijzig(d);
+    const cb = /^[A-Za-z_$][\w$]{0,40}$/.test(String(p.cb || '')) ? String(p.cb) : '';
+    return ContentService.createTextOutput(cb ? cb + '(' + JSON.stringify(r) + ');' : JSON.stringify(r))
+      .setMimeType(cb ? ContentService.MimeType.JAVASCRIPT : ContentService.MimeType.JSON);
+  }
+  return null;
+}
+
+function pagina(r) {
+  const e = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+  const html = '<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>Vaklijn</title></head><body style="margin:0;background:#f4f6f9;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18212c">' +
+    '<div style="max-width:480px;margin:48px auto;padding:0 16px"><div style="background:#fff;border:1px solid #e3e8ee;border-radius:16px;overflow:hidden">' +
+    '<div style="height:6px;background:' + (r.ok ? '#1b355f' : '#b26a00') + '"></div><div style="padding:28px 24px">' +
+    '<div style="font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#c0742f">Vaklijn</div>' +
+    '<h1 style="font-size:26px;margin:8px 0 12px">' + e(r.titel) + '</h1>' +
+    (r.tekst || []).map(function (t) { return '<p style="font-size:16px;line-height:1.55;color:#3d4753;margin:0 0 12px">' + e(t) + '</p>'; }).join('') +
+    '</div></div><p style="text-align:center;font-size:13px;color:#97a1ad">Vragen? ' + AUTO.CONTACT + '</p></div></body></html>';
+  return HtmlService.createHtmlOutput(html).setTitle('Vaklijn').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+// ===================== 1. AANMELDEN =====================
+/** Formulier op de website. Maakt nog niks aan: eerst moet de vakman zijn e-mail bevestigen. */
+function aanmelden(d) {
+  try {
+    if (schoon(d.website, 200)) return { ok: true }; // onzichtbaar vakje: alleen robots vullen dit in
+    const email = schoon(d.email, 120).toLowerCase();
+    const naam = schoon(d.naam, 60), plaats = schoon(d.plaats, 60);
+    const fouten = [];
+    if (naam.length < 2) fouten.push('Vul de naam van je bedrijf in.');
+    if (plaats.length < 2) fouten.push('Vul je plaats in.');
+    if (!geldigeEmail(email)) fouten.push('Je e-mailadres klopt niet.');
+    if (!normaliseerTelefoon(d.spoednummer)) fouten.push('Je 06-nummer klopt niet (10 cijfers, bijvoorbeeld 0612345678).');
+    if (!VAKKEN[d.vak]) fouten.push('Kies je vak.');
+    if (d.akkoord !== true && d.akkoord !== 'ja') fouten.push('Vink aan dat je akkoord gaat met de voorwaarden.');
+    if (fouten.length) return { ok: false, fout: fouten.join(' ') };
+
+    const dubbel = alleKlanten().some(function (k) {
+      return String(k.NOTIFICATIE_DOEL).toLowerCase() === email && String(k.STATUS) !== 'gestopt';
+    });
+    if (dubbel) return { ok: false, fout: 'Met dit e-mailadres is al een Vaklijn actief. Kijk in je mail, of mail ' + AUTO.CONTACT + '.' };
+
+    const c = CacheService.getScriptCache();
+    if (c.get('aanm:' + email)) return { ok: true, al: true };
+    const uur = Number(c.get('aanm:uur') || 0);
+    if (uur >= AUTO.MAX_PER_UUR) return { ok: false, fout: 'Het is even erg druk. Probeer het over een uur opnieuw, of mail ' + AUTO.CONTACT + '.' };
+
+    const token = Utilities.getUuid().replace(/-/g, '');
+    zetProp('bev:' + token, JSON.stringify({ t: Date.now(), naam: naam, plaats: plaats, email: email, spoednummer: String(d.spoednummer),
+      vak: d.vak, werktijden: WERKTIJD_KEUZES.indexOf(d.werktijden) >= 0 ? d.werktijden : WERKTIJD_KEUZES[0],
+      voorrijkosten: schoon(d.voorrijkosten, 10) }));
+    c.put('aanm:' + email, '1', 600);
+    c.put('aanm:uur', String(uur + 1), 3600);
+
+    const link = AUTO.SITE + '/bevestig.html?t=' + token;
+    MailApp.sendEmail({ to: email, subject: 'Bevestig je aanmelding bij Vaklijn', name: 'Vaklijn', replyTo: AUTO.CONTACT,
+      body: 'Hoi! Klik op deze link om je telefoniste aan te zetten:\n' + link + '\n\nHeb jij je niet aangemeld? Dan kun je deze mail negeren.',
+      htmlBody: mailKaart({ kleur: '#1b355f', label: 'Vaklijn', titel: 'Nog één klik', knop: { url: link, tekst: 'Zet mijn telefoniste aan' },
+        tekst: ['Hoi! Je hebt je aangemeld voor Vaklijn met ' + naam + '.', 'Klik op de knop. Daarna staat je telefoniste meteen klaar en krijg je je eigen nummer.',
+          'Heb jij je niet aangemeld? Dan kun je deze mail negeren.'], voet: 'Vaklijn · ' + AUTO.CONTACT }) });
+    return { ok: true };
+  } catch (err) {
+    logFout('', 'aanmelden', String(err && err.message || err), String(err && err.stack || ''));
+    return { ok: false, fout: 'Er ging iets mis. Mail ' + AUTO.CONTACT + ', dan regelen we het meteen.' };
+  }
+}
+
+/** Klik op de link in de bevestigmail. */
+function bevestig(token) {
+  if (!/^[0-9a-f]{32}$/.test(token)) return { ok: false, titel: 'Deze link klopt niet', tekst: ['Kopieer de hele link uit de mail, of meld je opnieuw aan op ' + AUTO.SITE + '.'] };
+  const klaar = prop('bev-klaar:' + token);
+  if (klaar) return { ok: true, titel: 'Je telefoniste staat al aan', tekst: ['Kijk in je mail voor je nummer en de uitleg.'] };
+  const ruw = prop('bev:' + token);
+  if (!ruw) return { ok: false, titel: 'Deze link is verlopen', tekst: ['Meld je opnieuw aan op ' + AUTO.SITE + '. Dat duurt 1 minuut.'] };
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  let d;
+  try {
+    if (prop('bev-klaar:' + token)) return { ok: true, titel: 'Je telefoniste staat al aan', tekst: ['Kijk in je mail voor je nummer en de uitleg.'] };
+    d = JSON.parse(ruw);
+    // Twee keer aangemeld en op beide links geklikt? Dan maar één telefoniste.
+    const mail = String(d.email || '').trim().toLowerCase();
+    if (mail && alleKlanten().some(function (k) { return String(k.NOTIFICATIE_DOEL || '').trim().toLowerCase() === mail && String(k.STATUS) !== 'gestopt'; })) {
+      zetProp('bev-klaar:' + token, JSON.stringify({ t: Date.now(), dubbel: true }));
+      wisProp('bev:' + token);
+      return { ok: true, titel: 'Je telefoniste staat al aan', tekst: ['Je had je al aangemeld met dit e-mailadres. Kijk in je mail voor je nummer en de uitleg.'] };
+    }
+    zetProp('bev-klaar:' + token, JSON.stringify({ t: Date.now(), bezig: true }));
+  } finally { lock.releaseLock(); }
+
+  const r = maakKlant({ naam: d.naam, plaats: d.plaats, email: d.email, spoednummer: d.spoednummer, vak: d.vak, werktijden: d.werktijden,
+    voorrijkosten: d.voorrijkosten, plannen: 'nee', prijs: AUTO.PRIJS, bron: 'website' });
+  if (!r.ok) {
+    wisProp('bev-klaar:' + token); // nog een keer klikken mag
+    logFout('', 'bevestigen', r.fout, JSON.stringify(d));
+    beheerMail('⚠️ Aanmelding lukte niet: ' + d.naam, ['Fout: ' + r.fout, 'E-mail: ' + d.email, 'Telefoon: ' + d.spoednummer,
+      'De vakman kan nog een keer op de link klikken. Lukt het niet? Neem contact met hem op.']);
+    return { ok: false, titel: 'Bijna gelukt', tekst: ['Er ging iets mis aan onze kant. We hebben een melding gekregen en lossen het vandaag op.', 'Je kunt het over een paar minuten nog een keer proberen met dezelfde link.'] };
+  }
+  zetProp('bev-klaar:' + token, JSON.stringify({ t: Date.now(), id: r.id }));
+  wisProp('bev:' + token);
+  try { beheerMail('🆕 Nieuwe klant: ' + d.naam, ['Plaats: ' + d.plaats, 'Vak: ' + d.vak, 'E-mail: ' + d.email, 'Telefoon: ' + mooiNummer(normaliseerTelefoon(d.spoednummer)),
+    r.nummer ? 'Nummer gekoppeld: ' + mooiNummer(r.nummer) : 'Nog geen nummer: de voorraad is leeg. Koop een nummer bij Telnyx, de rest gaat vanzelf.',
+    'Je hoeft niks te doen.']); } catch (err) { logFout(r.id || '', 'mail', String(err && err.message || err), ''); }
+  return { ok: true, titel: 'Gelukt! Je telefoniste staat aan',
+    tekst: r.nummer ? ['Je eigen Vaklijn-nummer is ' + mooiNummer(r.nummer) + '.', 'We hebben je een mail gestuurd met nog één stap van 1 minuut: je telefoon doorschakelen.']
+      : ['We zoeken nu een eigen nummer voor je uit. Je krijgt het binnen 1 werkdag per mail, met de uitleg erbij.'] };
+}
+
+// ===================== 2. NUMMERS =====================
+function vapi(methode, pad, body) {
+  const sleutel = prop('VAPI_KEY');
+  if (!sleutel) return { code: 0, body: null };
+  const opt = { method: methode, muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + sleutel } };
+  if (body !== undefined) { opt.contentType = 'application/json'; opt.payload = JSON.stringify(body); }
+  const res = UrlFetchApp.fetch('https://api.vapi.ai' + pad, opt);
+  let b = null; try { b = JSON.parse(res.getContentText()); } catch (e) { b = null; }
+  return { code: res.getResponseCode(), body: b };
+}
+
+function twilio(methode, pad, form) {
+  const sid = prop('TWILIO_SID'), tok = prop('TWILIO_TOKEN');
+  if (!sid || !tok) return { code: 0, body: null };
+  const opt = { method: methode, muteHttpExceptions: true, headers: { Authorization: 'Basic ' + Utilities.base64Encode(sid + ':' + tok) } };
+  if (form) opt.payload = form;
+  const res = UrlFetchApp.fetch('https://api.twilio.com/2010-04-01/Accounts/' + sid + pad, opt);
+  let b = null; try { b = JSON.parse(res.getContentText()); } catch (e) { b = null; }
+  return { code: res.getResponseCode(), body: b };
+}
+
+function telnyx(methode, pad, body) {
+  const sleutel = prop('TELNYX_SLEUTEL');
+  if (!sleutel) return { code: 0, body: null };
+  const opt = { method: methode, muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + sleutel } };
+  if (body !== undefined) { opt.contentType = 'application/json'; opt.payload = JSON.stringify(body); }
+  const res = UrlFetchApp.fetch('https://api.telnyx.com/v2' + pad, opt);
+  let b = null; try { b = JSON.parse(res.getContentText()); } catch (e) { b = null; }
+  return { code: res.getResponseCode(), body: b };
+}
+
+/** Alle actieve nummers in je Telnyx-account (in +31...-vorm). */
+function telnyxNummers() {
+  const uit = [];
+  for (let pagina = 1; pagina <= 10; pagina++) {
+    const r = telnyx('get', '/phone_numbers?page%5Bsize%5D=250&page%5Bnumber%5D=' + pagina);
+    if (r.code !== 200 || !r.body || !Array.isArray(r.body.data)) return pagina === 1 ? null : uit;
+    r.body.data.forEach(function (n) { if (n && n.phone_number && (!n.status || n.status === 'active')) uit.push(String(n.phone_number)); });
+    const meta = r.body.meta || {};
+    if (!meta.total_pages || pagina >= meta.total_pages) break;
+  }
+  return uit;
+}
+
+function nummerRijen() {
+  const sh = blad(TAB_NUMMERS, KOP_NUMMERS);
+  return sh.getDataRange().getValues().slice(1).map(function (r, i) {
+    return { rij: i + 2, nummer: String(r[0]).replace(/^'/, ''), id: String(r[1]), status: String(r[2]), klant: String(r[3]), sinds: r[4] };
+  }).filter(function (x) { return x.id; });
+}
+function zetNummerRij(rij, status, klant) {
+  blad(TAB_NUMMERS, KOP_NUMMERS).getRange(rij, 3, 1, 3).setValues([[status, klant || '', new Date()]]);
+}
+
+/** Nummerwerk heeft een eigen slot (los van gesprekken), zodat meldingen nooit hoeven te wachten op nummers. */
+function nummerSlot() { return LockService.getDocumentLock ? LockService.getDocumentLock() : LockService.getScriptLock(); }
+
+/** Zet nieuwe nummers (uit Telnyx, Twilio en Vapi) in het tabblad Nummers. Veilig om tegelijk aan te roepen. */
+function synchroniseerNummers() {
+  const lock = nummerSlot();
+  if (!lock.tryLock(25000)) return { ok: false, druk: true };
+  try { return synchroniseerNummersZonderSlot(); } finally { lock.releaseLock(); }
+}
+
+/** Nummers die al aan iets hangen (zoals je demo) blijven buiten. Alleen aanroepen terwijl je het nummerslot hebt. */
+function synchroniseerNummersZonderSlot() {
+  const v = vapi('get', '/phone-number?limit=100');
+  if (v.code !== 200 || !Array.isArray(v.body)) return { ok: false };
+  const inVapi = v.body.slice();
+  const tw = twilio('get', '/IncomingPhoneNumbers.json?PageSize=100');
+  if (tw.code === 200 && tw.body && Array.isArray(tw.body.incoming_phone_numbers)) {
+    tw.body.incoming_phone_numbers.forEach(function (n) {
+      if (inVapi.some(function (x) { return x.number === n.phone_number; })) return;
+      const r = vapi('post', '/phone-number', { provider: 'twilio', number: n.phone_number, twilioAccountSid: prop('TWILIO_SID'),
+        twilioAuthToken: prop('TWILIO_TOKEN'), name: 'Vaklijn ' + n.phone_number });
+      if (r.code < 300 && r.body && r.body.id) inVapi.push(r.body);
+      else logFout('', 'nummer-import', 'Twilio-nummer ' + n.phone_number + ' kon niet in Vapi: ' + r.code, JSON.stringify(r.body).slice(0, 800));
+    });
+  }
+  if (prop('TELNYX_SLEUTEL')) {
+    const tx = telnyxNummers();
+    const nieuw = (tx || []).filter(function (nr) { return !inVapi.some(function (x) { return x.number === nr; }); });
+    // Vapi kan de Telnyx-sleutel niet via de API opslaan. Het eerste nummer importeer je daarom 1 keer zelf in Vapi;
+    // daarna hergebruikt het systeem die koppeling voor elk nieuw nummer.
+    const metCred = inVapi.filter(function (x) { return x.provider === 'telnyx' && x.credentialId; })[0];
+    const cred = metCred ? metCred.credentialId : prop('TELNYX_CRED');
+    if (metCred && prop('TELNYX_CRED') !== cred) zetProp('TELNYX_CRED', cred);
+    if (nieuw.length && !cred) {
+      const sl = 'telnyxcred:' + vandaagTekst();
+      if (!prop(sl)) {
+        zetProp(sl, '1');
+        beheerMail('☎️ Nog 1 handeling voor je Telnyx-nummer', ['Je hebt een nummer bij Telnyx: ' + mooiNummer(nieuw[0]) + '.',
+          'Zet dit eerste nummer 1 keer zelf in Vapi: Vapi → Phone Numbers → Create Phone Number → Import Telnyx. Plak daar je Telnyx API-sleutel.',
+          'Kies GEEN assistent. Daarna doet het systeem alle volgende nummers zelf.']);
+      }
+    }
+    if (cred) nieuw.forEach(function (nr) {
+      const r = vapi('post', '/phone-number', { provider: 'telnyx', number: nr, credentialId: cred, name: 'Vaklijn ' + nr });
+      if (r.code < 300 && r.body && r.body.id) inVapi.push(r.body);
+      else logFout('', 'nummer-import', 'Telnyx-nummer ' + nr + ' kon niet in Vapi: ' + r.code, JSON.stringify(r.body).slice(0, 800));
+    });
+  }
+  const bekend = nummerRijen().map(function (x) { return x.id; });
+  const sh = blad(TAB_NUMMERS, KOP_NUMMERS);
+  inVapi.forEach(function (n) {
+    if (!n.id || bekend.indexOf(n.id) >= 0) return;
+    if (n.assistantId || n.squadId || n.workflowId) return; // hangt al ergens aan (bijv. demo): niet aankomen
+    sh.appendRow(["'" + (n.number || n.sipUri || ''), n.id, 'vrij', '', new Date()]);
+  });
+  return { ok: true };
+}
+
+/** Gestopte nummers na de afkoeltijd weer vrijgeven. */
+function afkoelenKlaar() {
+  const grens = Date.now() - AUTO.AFKOEL_DAGEN * 86400000;
+  nummerRijen().forEach(function (n) {
+    if (n.status === 'afkoelen' && n.sinds && new Date(n.sinds).getTime() < grens) zetNummerRij(n.rij, 'vrij', '');
+  });
+}
+
+function vrijeNummers() {
+  // Staat hetzelfde nummer er per ongeluk twee keer in? Dan telt het alleen als vrij als geen enkele rij het al gebruikt.
+  const rijen = nummerRijen(), gezien = {};
+  const bezet = {}; rijen.forEach(function (n) { if (n.status !== 'vrij') bezet[n.id] = true; });
+  return rijen.filter(function (n) {
+    if (n.status !== 'vrij' || bezet[n.id] || gezien[n.id]) return false;
+    gezien[n.id] = true; return true;
+  });
+}
+
+/** Voorraad te laag en automatisch kopen staat aan? Koop 1 nummer per dag (kostenrem). */
+function bijkopen() {
+  if (prop('AUTO_KOPEN') !== 'ja' || !prop('TWILIO_BUNDLE')) return false;
+  if (vrijeNummers().length >= AUTO.VOORRAAD_MIN) return false;
+  const sleutel = 'gekocht:' + vandaagTekst();
+  if (prop(sleutel)) return false;
+  zetProp(sleutel, '1');
+  let zoek = {}, lijst = null;
+  ['National', 'Local'].some(function (soort) {
+    zoek = twilio('get', '/AvailablePhoneNumbers/NL/' + soort + '.json?PageSize=5&VoiceEnabled=true');
+    lijst = zoek.body && zoek.body.available_phone_numbers;
+    return zoek.code === 200 && lijst && lijst.length;
+  });
+  if (!lijst || !lijst.length) { logFout('', 'nummer-kopen', 'geen nummer te koop bij Twilio (' + zoek.code + ')', ''); return false; }
+  const form = { PhoneNumber: lijst[0].phone_number, BundleSid: prop('TWILIO_BUNDLE') };
+  if (prop('TWILIO_ADRES')) form.AddressSid = prop('TWILIO_ADRES');
+  const koop = twilio('post', '/IncomingPhoneNumbers.json', form);
+  if (koop.code >= 300) { logFout('', 'nummer-kopen', 'kopen mislukt (' + koop.code + ')', JSON.stringify(koop.body).slice(0, 800)); return false; }
+  beheerMail('☎️ Nummer bijgekocht', ['Nieuw nummer: ' + mooiNummer(lijst[0].phone_number), 'De voorraad was bijna op. Je hoeft niks te doen.']);
+  synchroniseerNummersZonderSlot();
+  return true;
+}
+
+/** Zet een nummer in Vapi op een andere telefoniste. Vapi wil daarbij weten van welke aanbieder het nummer is. */
+function zetNummerAssistent(phoneId, assistentId, alleenAlsVrij) {
+  const nu = vapi('get', '/phone-number/' + phoneId);
+  if (nu.code !== 200 || !nu.body) return { code: nu.code || 500, body: nu.body };
+  const huidig = nu.body.assistantId || nu.body.squadId || nu.body.workflowId || '';
+  if (alleenAlsVrij && huidig && huidig !== assistentId && huidig !== prop('GESTOPT_ASSISTENT_ID'))
+    return { code: 409, body: { bericht: 'hangt al aan iets anders in Vapi (' + huidig + ')' } };
+  return vapi('patch', '/phone-number/' + phoneId, { provider: nu.body.provider, assistantId: assistentId });
+}
+
+function vindKlant(id) { return alleKlanten().filter(function (x) { return String(x.KLANT_ID) === id; })[0] || null; }
+
+/** Geef klant een nummer, koppel het aan zijn telefoniste en mail de uitleg. Geeft het nummer terug, of '' als er (nog) geen is. */
+function koppelNummer(id) {
+  const lock = nummerSlot();
+  if (!lock.tryLock(25000)) return ''; // druk: het volgende uur gewoon opnieuw
+  try {
+    const k = vindKlant(id);
+    if (!k) return '';
+    if (k.NUMMER) return String(k.NUMMER).replace(/^'/, '');
+    if (!k.VAPI_ASSISTANT_ID) return '';
+    try { synchroniseerNummersZonderSlot(); afkoelenKlaar(); bijkopen(); } catch (err) { logFout(id, 'nummers', String(err && err.message || err), ''); }
+    const vrij = vrijeNummers();
+    let tijdelijk = false;
+    for (let i = 0; i < vrij.length; i++) {
+      const n = vrij[i];
+      const r = zetNummerAssistent(n.id, String(k.VAPI_ASSISTANT_ID), true);
+      if (r.code >= 300) {
+        logFout(id, 'nummer-koppelen', 'Vapi ' + r.code + ' bij ' + n.nummer, JSON.stringify(r.body).slice(0, 800));
+        // Alleen een echte fout maakt een nummer 'kapot'. Even druk of storing bij Vapi (429, 5xx)? Dan later opnieuw.
+        if (r.code === 409 || (r.code >= 400 && r.code < 500 && r.code !== 429)) { zetNummerRij(n.rij, 'kapot', ''); continue; }
+        tijdelijk = true; break;
+      }
+      zetNummerRij(n.rij, 'in gebruik', id);
+      zetKolom(id, 'NUMMER', "'" + n.nummer);
+      zetKolom(id, 'VAPI_PHONE_ID', n.id);
+      zetKolom(id, 'STATUS', 'doorschakelen');
+      // De gratis maand telt pas vanaf het moment dat hij een nummer heeft (wachten kost hem geen dagen).
+      if (!k.STRIPE_ABO) {
+        const nieuwTot = fmt(plusMaand(new Date()), 'yyyy-MM-dd');
+        if (!datumTekst(k.BETAALD_TOT) || datumTekst(k.BETAALD_TOT) < nieuwTot) zetKolom(id, 'BETAALD_TOT', nieuwTot);
+      }
+      try { welkomstMail(vindKlant(id), n.nummer); }
+      catch (err) { logFout(id, 'welkomstmail', String(err && err.message || err), ''); zetProp('welkom-mislukt:' + id, '1'); }
+      return n.nummer;
+    }
+    zetKolom(id, 'STATUS', 'wacht op nummer');
+    if (tijdelijk) return ''; // Vapi had even een storing: het volgende uur vanzelf opnieuw
+    const sl = 'leeg:' + vandaagTekst();
+    if (!prop(sl)) {
+      zetProp(sl, '1');
+      beheerMail('☎️ Nummervoorraad is op', ['Er wacht een klant op een nummer: ' + (k.KLANT_NAAM || id) + '.',
+        'Koop een Nederlands nummer bij Telnyx (Numbers → Search & Buy, Netherlands, Local). Binnen een uur koppelt het systeem het vanzelf en krijgt de klant zijn mail.']);
+    }
+    return '';
+  } finally { lock.releaseLock(); }
+}
+
+function doorschakelUitleg(nummer) {
+  return ['Zet je telefoon zo dat gemiste oproepen naar Vaklijn gaan. Dat doe je 1 keer en duurt 1 minuut:',
+    '1. Open de Telefoon-app op je mobiel.',
+    '2. Typ precies dit:  **004*' + nationaal(nummer) + '#  en druk op de groene belknop.',
+    '3. Je ziet een melding dat het gelukt is. Klaar!',
+    'Testen: laat iemand je bellen en neem niet op. Na ongeveer 20 seconden neemt je telefoniste op, en jij krijgt meteen een mail.',
+    'Ooit uitzetten? Typ  ##004#  en druk op bellen.'];
+}
+
+function klantMail(k, onderwerp, o) {
+  const naar = String(k.NOTIFICATIE_DOEL || '').split(',').map(function (s) { return s.trim(); }).filter(geldigeEmail).join(',');
+  if (!naar) { logFout(String(k.KLANT_ID || ''), 'melding', 'geen geldig e-mailadres', onderwerp); return false; }
+  o.voet = o.voet || 'Vaklijn · ' + AUTO.CONTACT;
+  MailApp.sendEmail({ to: naar, subject: onderwerp, name: 'Vaklijn', replyTo: AUTO.CONTACT,
+    body: [o.titel].concat((o.regels || []).map(function (r) { return r[0] + ': ' + r[1]; }), o.tekst || [], o.knop ? [o.knop.tekst + ': ' + o.knop.url] : [], o.link && o.link.url ? [o.link.tekst + ' ' + o.link.url] : []).join('\n'),
+    htmlBody: mailKaart(o) });
+  return true;
+}
+
+function welkomstMail(k, nummer) {
+  const tekst = doorschakelUitleg(nummer);
+  const o = { kleur: '#1b355f', label: 'Welkom bij Vaklijn', titel: 'Je telefoniste staat klaar', regels: [['Jouw nummer', mooiNummer(nummer)]], tekst: tekst };
+  if (stripeAan() && prop('STRIPE_BETAALLINK')) {
+    o.tekst = tekst.concat(['De eerste maand is gratis. Zet je betaling alvast klaar, dan loopt alles daarna vanzelf door. Je kunt elke maand opzeggen.']);
+    o.knop = { url: betaalLink(k), tekst: 'Betaling klaarzetten (eerste maand gratis)' };
+  }
+  try { o.link = { url: wijzigLink(k), tekst: 'Werktijden, 06-nummer of voorrijkosten veranderen? Klik hier.' }; } catch (err) { /* zonder link is ook goed */ }
+  return klantMail(k, 'Je Vaklijn-nummer: ' + mooiNummer(nummer), o);
+}
+
+function betaalLink(k) {
+  const l = prop('STRIPE_BETAALLINK');
+  return l + (l.indexOf('?') >= 0 ? '&' : '?') + 'client_reference_id=' + encodeURIComponent(String(k.KLANT_ID)) +
+    '&prefilled_email=' + encodeURIComponent(String(k.NOTIFICATIE_DOEL).split(',')[0].trim());
+}
+
+// ===================== 7. ZELF GEGEVENS WIJZIGEN =====================
+/** Geheime link voor de klant. Wordt 1 keer gemaakt en blijft daarna hetzelfde. */
+function wijzigLink(k) {
+  if (!k || !k.KLANT_ID) return '';
+  let s = String(k.WIJZIG_SLEUTEL || '');
+  if (!/^[0-9a-f]{32}$/.test(s)) {
+    s = Utilities.getUuid().replace(/-/g, '');
+    zetKolom(String(k.KLANT_ID), 'WIJZIG_SLEUTEL', s);
+    k.WIJZIG_SLEUTEL = s;
+  }
+  return AUTO.SITE + '/wijzig.html?k=' + encodeURIComponent(String(k.KLANT_ID)) + '&s=' + s;
+}
+
+function klantVanLink(d) {
+  const id = String(d.k || ''), s = String(d.s || '');
+  if (!id || !/^[0-9a-f]{32}$/.test(s)) return null;
+  const k = vindKlant(id);
+  if (!k || String(k.WIJZIG_SLEUTEL || '') !== s || String(k.STATUS) === 'gestopt') return null;
+  return k;
+}
+
+const LINK_KAPOT = 'Deze link werkt niet (meer). Gebruik de link uit je nieuwste Vaklijn-mail, of mail ' + AUTO.CONTACT + '.';
+
+function werktijdKeuzes(k) {
+  const lijst = WERKTIJD_KEUZES.slice(), nu = String(k.WERKTIJDEN || '');
+  if (nu && lijst.indexOf(nu) < 0) lijst.push(nu);
+  return lijst;
+}
+
+/** Wat de wijzig-pagina laat zien. */
+function gegevens(d) {
+  const k = klantVanLink(d || {});
+  if (!k) return { ok: false, fout: LINK_KAPOT };
+  return { ok: true, naam: String(k.KLANT_NAAM || ''), nummer: k.NUMMER ? mooiNummer(String(k.NUMMER).replace(/^'/, '')) : '',
+    plaats: String(k.PLAATS || ''), vak: VAKKEN[k.VAK] ? String(k.VAK) : VAK_NAMEN[0], werktijden: String(k.WERKTIJDEN || WERKTIJD_KEUZES[0]),
+    voorrijkosten: String(k.VOORRIJKOSTEN || ''), spoednummer: nationaal(spoedVan(k)), email: String(k.NOTIFICATIE_DOEL || ''),
+    vakken: VAK_NAMEN, tijden: werktijdKeuzes(k) };
+}
+
+/** Klant slaat de wijzig-pagina op: eerst de telefoniste in Vapi bijwerken, pas daarna het spreadsheet. */
+function wijzig(d) {
+  try {
+    d = d || {};
+    const k = klantVanLink(d);
+    if (!k) return { ok: false, fout: LINK_KAPOT };
+    const c = CacheService.getScriptCache(), teller = 'wijz:' + k.KLANT_ID, keer = Number(c.get(teller) || 0);
+    if (keer >= 10) return { ok: false, fout: 'Je hebt het al vaak aangepast. Probeer het over een uur opnieuw.' };
+
+    const plaats = schoon(d.plaats, 60);
+    const vakNaam = VAKKEN[d.vak] ? String(d.vak) : '';
+    const tijden = String(d.werktijden || '');
+    const euroTekst = schoon(d.voorrijkosten, 12), euro = euroUit(euroTekst);
+    const spoed = normaliseerTelefoon(d.spoednummer);
+    const mails = schoon(d.email, 200).toLowerCase().split(/[,;\s]+/).filter(function (x) { return x; });
+    const fouten = [];
+    if (plaats.length < 2) fouten.push('Vul je plaats in.');
+    if (!vakNaam) fouten.push('Kies je vak.');
+    if (werktijdKeuzes(k).indexOf(tijden) < 0) fouten.push('Kies je werktijden.');
+    if (euroTekst && (!euro || Number(euro) > 500)) fouten.push('Vul de voorrijkosten in als bedrag, bijvoorbeeld 45. Weet je het niet? Laat het leeg.');
+    if (!spoed) fouten.push('Je 06-nummer klopt niet (10 cijfers, bijvoorbeeld 0612345678).');
+    if (!mails.length || mails.length > 3 || !mails.every(geldigeEmail)) fouten.push('Je e-mailadres klopt niet.');
+    if (!fouten.length && alleKlanten().some(function (x) {
+      return String(x.KLANT_ID) !== String(k.KLANT_ID) && String(x.STATUS) !== 'gestopt' &&
+        String(x.NOTIFICATIE_DOEL || '').toLowerCase().split(/[,;\s]+/).indexOf(mails[0]) >= 0;
+    })) fouten.push('Dit e-mailadres hoort al bij een andere Vaklijn. Kies een ander adres, of mail ' + AUTO.CONTACT + '.');
+    if (fouten.length) return { ok: false, fout: fouten.join(' ') };
+    if (!k.VAPI_ASSISTANT_ID) return { ok: false, fout: 'Je telefoniste is nog niet klaar. Probeer het later, of mail ' + AUTO.CONTACT + '.' };
+
+    const oud = { plaats: String(k.PLAATS || ''), vak: String(k.VAK || ''), tijden: String(k.WERKTIJDEN || ''), euro: String(k.VOORRIJKOSTEN || ''),
+      spoed: spoedVan(k), email: String(k.NOTIFICATIE_DOEL || '') };
+    const nieuwMail = mails.join(', ');
+    if (oud.plaats === plaats && oud.vak === vakNaam && oud.tijden === tijden && oud.euro === euro && oud.spoed === spoed && oud.email === nieuwMail) {
+      return { ok: true, niks: true };
+    }
+
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(20000)) return { ok: false, fout: 'Het is even druk. Probeer het over een minuut opnieuw. Er is nog niks veranderd.' };
+    try {
+      const assistent = bouwAssistent({ id: String(k.KLANT_ID), naam: String(k.KLANT_NAAM), kort: String(k.KLANT_NAAM_KORT), vakNaam: vakNaam,
+        plaats: plaats, spoed: spoed, werktijden: tijden, euro: euro, plannen: !!k.AGENDA_ID, geheim: String(k.SLEUTEL) });
+      const r = vapi('patch', '/assistant/' + encodeURIComponent(String(k.VAPI_ASSISTANT_ID)), assistent);
+      if (r.code < 200 || r.code >= 300) {
+        logFout(String(k.KLANT_ID), 'wijzigen', 'Vapi ' + r.code, JSON.stringify(r.body).slice(0, 1500));
+        return { ok: false, fout: 'Opslaan lukte nu even niet. Er is nog niks veranderd. Probeer het over een paar minuten opnieuw.' };
+      }
+      const id = String(k.KLANT_ID), vak = VAKKEN[vakNaam];
+      zetKolom(id, 'PLAATS', plaats);
+      zetKolom(id, 'VAK', vakNaam);
+      zetKolom(id, 'SPOED_TREFWOORDEN', vak.SPOED_TREFWOORDEN);
+      zetKolom(id, 'WERKTIJDEN', tijden);
+      zetKolom(id, 'VOORRIJKOSTEN', euro);
+      zetKolom(id, 'TELEFOON', "'" + spoed);
+      zetKolom(id, 'NOTIFICATIE_DOEL', nieuwMail);
+    } finally { lock.releaseLock(); }
+    c.put(teller, String(keer + 1), 3600);
+
+    // Bevestiging naar het oude én het nieuwe adres: zo merkt de klant het altijd als iemand anders iets verandert.
+    try {
+      const naar = oud.email.split(/[,;\s]+/).concat(mails).filter(function (x, i, a) { return x && a.indexOf(x) === i; }).join(', ');
+      klantMail({ KLANT_ID: k.KLANT_ID, NOTIFICATIE_DOEL: naar }, 'Je Vaklijn-gegevens zijn aangepast', { kleur: '#1b355f', label: 'Vaklijn', titel: 'Opgeslagen',
+        regels: [['Plaats', plaats], ['Vak', vakNaam], ['Werktijden', tijden], ['Voorrijkosten', euro ? euro + ' euro' : 'niet ingevuld'],
+          ['06-nummer', mooiNummer(spoed)], ['E-mail', nieuwMail]],
+        tekst: ['Je telefoniste gebruikt deze gegevens vanaf nu.', 'Heb jij dit niet gedaan? Antwoord dan meteen op deze mail.'] });
+    } catch (err) { logFout(String(k.KLANT_ID), 'mail', String(err && err.message || err), 'wijzig-bevestiging'); }
+    return { ok: true };
+  } catch (err) {
+    logFout(String((d && d.k) || ''), 'wijzigen', String(err && err.message || err), String(err && err.stack || ''));
+    return { ok: false, fout: 'Er ging iets mis. Er is niks veranderd. Mail ' + AUTO.CONTACT + ', dan regelen we het.' };
+  }
+}
+
+// ===================== 3. LIVE =====================
+/** Code.gs roept dit aan na elk gesprek. Eerste gesprek ooit? Dan werkt het doorschakelen. */
+function naGesprek(klantId) {
+  if (!klantId || isTestKlant(klantId) || prop('live:' + klantId)) return;
+  const k = vindKlant(klantId);
+  if (!k) return;
+  zetProp('live:' + klantId, vandaagTekst());
+  if (k.EERSTE_GESPREK) return;
+  zetKolom(klantId, 'EERSTE_GESPREK', fmt(new Date(), 'yyyy-MM-dd HH:mm'));
+  if (String(k.STATUS) !== 'gestopt') zetKolom(klantId, 'STATUS', 'live');
+  klantMail(k, 'Het werkt! Je eerste gesprek is binnen', { kleur: '#2e7d32', label: 'Gelukt', titel: 'Je telefoniste werkt',
+    tekst: ['Net kwam het eerste gesprek binnen. Vanaf nu neemt je telefoniste op als jij het druk hebt.', 'Na elk gesprek krijg je een mail met wie er belde en wat er aan de hand is.'] });
+  beheerMail('🎉 ' + (k.KLANT_NAAM_KORT || klantId) + ' is live', ['Het eerste gesprek is binnen. Het doorschakelen werkt.']);
+}
+
+// ===================== 4. BETALEN (Stripe) =====================
+/**
+ * Elk uur: haal nieuwe gebeurtenissen op bij Stripe (betaald, mislukt, opgezegd).
+ * Geen webhook nodig: Google kan Stripe-berichten niet goed beantwoorden, ophalen werkt altijd.
+ */
+const STRIPE_SOORTEN = ['checkout.session.completed', 'invoice.paid', 'invoice.payment_failed', 'customer.subscription.deleted'];
+function stripePollen() {
+  if (!stripeAan()) return 0;
+  const vanaf = Number(prop('STRIPE_VANAF')) || Math.floor(Date.now() / 1000) - 3600;
+  const nieuw = [];
+  let na = '', meer = true, paginas = 0, hoogste = vanaf;
+  while (meer && paginas++ < 10) {
+    const url = 'https://api.stripe.com/v1/events?limit=100&created%5Bgte%5D=' + vanaf + STRIPE_SOORTEN.map(function (t) { return '&types%5B%5D=' + t; }).join('') + (na ? '&starting_after=' + na : '');
+    const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + prop('STRIPE_SLEUTEL') } });
+    if (res.getResponseCode() !== 200) { logFout('', 'stripe', 'Stripe ophalen mislukt: ' + res.getResponseCode(), res.getContentText().slice(0, 500)); return 0; }
+    const b = JSON.parse(res.getContentText());
+    (b.data || []).forEach(function (e) { nieuw.push(e); if (e.created > hoogste) hoogste = e.created; });
+    meer = !!b.has_more && (b.data || []).length > 0;
+    na = meer ? b.data[b.data.length - 1].id : '';
+  }
+  nieuw.sort(function (x, y) { return x.created - y.created; }); // oudste eerst
+  let n = 0;
+  nieuw.forEach(function (evt) {
+    if (prop('stripe:' + evt.id)) return;
+    zetProp('stripe:' + evt.id, vandaagTekst());
+    try { verwerkStripe(evt.type, (evt.data && evt.data.object) || {}); n++; }
+    catch (err) { logFout('', 'stripe', evt.type + ': ' + String(err && err.message || err), String(err && err.stack || '')); }
+  });
+  // Iets terug in de tijd blijven kijken: dubbel verwerken kan niet (stripe:<id>), missen wel.
+  zetProp('STRIPE_VANAF', String(Math.max(vanaf, hoogste - 300)));
+  return n;
+}
+
+function klantBijStripe(veld, waarde) {
+  if (!waarde) return null;
+  return alleKlanten().filter(function (k) { return String(k[veld]) === String(waarde); })[0] || null;
+}
+
+function verwerkStripe(type, o) {
+  if (type === 'checkout.session.completed') {
+    const k = vindKlant(String(o.client_reference_id || ''));
+    if (!k) { logFout('', 'stripe', 'betaling zonder bekende klant', JSON.stringify({ ref: o.client_reference_id, mail: o.customer_details && o.customer_details.email })); return; }
+    zetKolom(k.KLANT_ID, 'STRIPE_KLANT', String(o.customer || ''));
+    zetKolom(k.KLANT_ID, 'STRIPE_ABO', String(o.subscription || ''));
+    const wacht = prop('stripe-wacht:' + o.customer);
+    if (wacht) { zetKolom(k.KLANT_ID, 'BETAALD_TOT', wacht); wisProp('stripe-wacht:' + o.customer); }
+    klantMail(k, 'Je betaling staat klaar', { kleur: '#1b355f', label: 'Bedankt', titel: 'Alles is geregeld',
+      tekst: ['Je betaling staat klaar. Je hoeft verder niks te doen: elke maand gaat het vanzelf.', 'Opzeggen kan altijd, via de link onderaan elke maandmail.'] });
+    beheerMail('💳 ' + (k.KLANT_NAAM_KORT || k.KLANT_ID) + ' betaalt automatisch', ['Stripe is gekoppeld voor deze klant.']);
+    return;
+  }
+  if (type === 'invoice.paid') {
+    const lijn = o.lines && o.lines.data && o.lines.data[0];
+    const eind = lijn && lijn.period && lijn.period.end;
+    if (!eind) return;
+    const tot = fmt(new Date(eind * 1000), 'yyyy-MM-dd');
+    const k = klantBijStripe('STRIPE_KLANT', o.customer) || klantBijStripe('STRIPE_ABO', o.subscription);
+    if (!k) { zetProp('stripe-wacht:' + o.customer, tot); return; } // betaling kwam eerder binnen dan de koppeling
+    zetKolom(k.KLANT_ID, 'BETAALD_TOT', tot);
+    if (String(k.STATUS) !== 'gestopt') zetKolom(k.KLANT_ID, 'ACTIEF', 'ja');
+    return;
+  }
+  if (type === 'invoice.payment_failed') {
+    const k = klantBijStripe('STRIPE_KLANT', o.customer);
+    if (!k) return;
+    const o2 = { kleur: '#b26a00', label: 'Even regelen', titel: 'Je betaling is niet gelukt',
+      tekst: ['De betaling voor Vaklijn is niet gelukt. Geen paniek: we proberen het de komende dagen nog een paar keer.', 'Is je rekening of pas veranderd? Pas het hier aan, dan blijft je telefoniste gewoon werken.'] };
+    if (prop('STRIPE_PORTAAL')) o2.knop = { url: prop('STRIPE_PORTAAL'), tekst: 'Betaalgegevens aanpassen' };
+    klantMail(k, 'Je Vaklijn-betaling is niet gelukt', o2);
+    beheerMail('⚠️ Betaling mislukt: ' + (k.KLANT_NAAM_KORT || k.KLANT_ID), ['Stripe probeert het vanzelf opnieuw. Lukt het nooit, dan stopt het abonnement en zet het systeem alles vanzelf uit.']);
+    return;
+  }
+  if (type === 'customer.subscription.deleted') {
+    const k = klantBijStripe('STRIPE_ABO', o.id) || klantBijStripe('STRIPE_KLANT', o.customer);
+    if (k) afsluiten(String(k.KLANT_ID), 'abonnement gestopt');
+  }
+}
+
+// ===================== 5. STOPPEN =====================
+/** Eén assistent voor alle gestopte nummers: zegt kort dat het nummer niet meer in gebruik is. */
+function gestoptAssistent() {
+  const bestaand = prop('GESTOPT_ASSISTENT_ID');
+  if (bestaand) return bestaand;
+  const s = JSON.parse(SJABLOON.replace(/\{\{\s*[A-Z_]+\s*\}\}/g, 'x'));
+  const r = vapi('post', '/assistant', { name: 'Vaklijn - nummer niet in gebruik', voice: s.voice, transcriber: s.transcriber,
+    firstMessage: 'Dit nummer is niet meer in gebruik. Probeer het bedrijf later opnieuw te bellen. Fijne dag.',
+    model: { provider: s.model.provider, model: s.model.model, messages: [{ role: 'system', content: 'Zeg alleen de openingszin. Beantwoord geen vragen.' }] },
+    endCallMessage: 'Fijne dag.', maxDurationSeconds: 20, artifactPlan: { recordingEnabled: false } });
+  if (r.code >= 300 || !r.body || !r.body.id) throw new Error('stop-assistent maken mislukt: ' + r.code);
+  zetProp('GESTOPT_ASSISTENT_ID', r.body.id);
+  return r.body.id;
+}
+
+function afsluiten(id, reden) {
+  const k = vindKlant(id);
+  if (!k || String(k.STATUS) === 'gestopt') return false;
+  zetKolom(id, 'ACTIEF', 'nee');
+  zetKolom(id, 'STATUS', 'gestopt');
+  zetKolom(id, 'GESTOPT', vandaagTekst() + ' (' + reden + ')');
+  const phoneId = String(k.VAPI_PHONE_ID || '');
+  if (phoneId) {
+    try {
+      const r = zetNummerAssistent(phoneId, gestoptAssistent());
+      if (r.code >= 300) throw new Error('Vapi ' + r.code);
+    } catch (err) { logFout(id, 'stoppen', 'nummer loskoppelen mislukt: ' + (err.message || err), phoneId); }
+    nummerRijen().forEach(function (n) { if (n.id === phoneId) zetNummerRij(n.rij, 'afkoelen', ''); });
+  }
+  klantMail(k, 'Je Vaklijn is gestopt', { kleur: '#1b355f', label: 'Vaklijn', titel: 'Je telefoniste is gestopt',
+    tekst: ['Je Vaklijn is gestopt (' + reden + ').', 'Belangrijk: haal het doorschakelen weg. Typ  ##004#  op je mobiel en druk op bellen. Anders komen gemiste oproepen nergens meer uit.',
+      'Toch weer willen? Meld je gewoon opnieuw aan op ' + AUTO.SITE + '.'] });
+  beheerMail('👋 ' + (k.KLANT_NAAM_KORT || id) + ' is gestopt', ['Reden: ' + reden, 'Het nummer gaat ' + AUTO.AFKOEL_DAGEN + ' dagen afkoelen en komt daarna vanzelf terug in de voorraad.']);
+  return true;
+}
+
+function klantStoppenMenu() {
+  const ui = SpreadsheetApp.getUi();
+  const r = ui.prompt('Klant stoppen', 'Typ de KLANT_ID (eerste kolom in Klanten). Het nummer wordt losgekoppeld en de klant krijgt een mail.', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  const id = r.getResponseText().trim();
+  ui.alert(afsluiten(id, 'gestopt door Vaklijn') ? 'Gestopt ✅' : 'Niet gevonden of al gestopt: ' + id);
+}
+
+// ===================== 6. CONTROLES =====================
+/** Draait elke ochtend (vanuit dagelijkseRonde). */
+function automaatRonde(nu) {
+  const vandaag = fmt(nu, 'yyyy-MM-dd');
+  try { synchroniseerNummers(); afkoelenKlaar(); bijkopen(); } catch (err) { logFout('', 'nummers', String(err && err.message || err), ''); }
+  alleKlanten().forEach(function (k) {
+    const id = String(k.KLANT_ID);
+    try {
+      const status = String(k.STATUS || '');
+      if (status === 'wacht op nummer') koppelNummer(id);
+      if (prop('welkom-mislukt:' + id) && k.NUMMER) {
+        try { welkomstMail(k, String(k.NUMMER).replace(/^'/, '')); wisProp('welkom-mislukt:' + id); }
+        catch (err) { logFout(id, 'welkomstmail', 'opnieuw mislukt: ' + String(err && err.message || err), ''); }
+      }
+      const aangemeld = datumTekst(k.AANGEMELD);
+      if (status === 'doorschakelen' && !k.EERSTE_GESPREK && aangemeld) {
+        const rij = nummerRijen().filter(function (n) { return n.klant === id && n.status === 'in gebruik'; })[0];
+        const vanaf = rij && rij.sinds && !isNaN(new Date(rij.sinds).getTime()) ? new Date(rij.sinds) : parseLokaal(aangemeld, '12:00');
+        const uren = (nu.getTime() - vanaf.getTime()) / 3600000;
+        if (uren >= AUTO.HERINNER_UUR && !prop('herinner:' + id)) {
+          zetProp('herinner:' + id, vandaag);
+          klantMail(k, 'Nog 1 stapje voor je telefoniste', { kleur: '#b26a00', label: 'Bijna klaar', titel: 'Je doorschakeling staat nog niet aan',
+            regels: [['Jouw nummer', mooiNummer(String(k.NUMMER).replace(/^\'/, ''))]], tekst: ['Je telefoniste heeft nog geen gesprek gehad. Waarschijnlijk staat het doorschakelen nog niet aan.']
+              .concat(doorschakelUitleg(String(k.NUMMER).replace(/^\'/, ''))).concat(['Lukt het niet? Antwoord op deze mail, dan helpen we je.']) });
+          beheerMail('⏰ ' + (k.KLANT_NAAM_KORT || id) + ' heeft nog niet doorgeschakeld', ['De klant heeft vanzelf een herinnering gekregen.', 'Over een paar dagen nog niks? Bel hem even: ' + mooiNummer(normaliseerTelefoon(spoedVan(k)))]);
+        }
+      }
+      if (stripeAan() && isWaar(k.ACTIEF) && !k.STRIPE_ABO && status !== 'gestopt' && String(k.BRON) === 'website' && Number(k.PRIJS) > 0) {
+        const tot = datumTekst(k.BETAALD_TOT);
+        if (tot) {
+          const dagen = Math.round((parseLokaal(tot, '12:00') - parseLokaal(vandaag, '12:00')) / 86400000);
+          if ((dagen === 7 || dagen === 1) && !prop('betaalherinner:' + id + ':' + dagen)) {
+            zetProp('betaalherinner:' + id + ':' + dagen, vandaag);
+            klantMail(k, dagen === 1 ? 'Morgen stopt je gratis maand' : 'Nog een week gratis', { kleur: '#1b355f', label: 'Betaling', titel: 'Zet je betaling klaar',
+              tekst: ['Je gratis maand loopt bijna af. Zet je betaling klaar, dan blijft je telefoniste gewoon opnemen.', 'Je betaalt € ' + (Number(k.PRIJS) || AUTO.PRIJS) + ' per maand en kunt elke maand opzeggen.'],
+              knop: { url: betaalLink(k), tekst: 'Betaling klaarzetten' } });
+          }
+          if (dagen <= -AUTO.RESPIJT_DAGEN) afsluiten(id, 'niet betaald');
+        }
+      }
+    } catch (err) { logFout(id, 'automaat', String(err && err.message || err), ''); }
+  });
+  try { gezondheid(nu); } catch (err) { logFout('', 'gezondheid', String(err && err.message || err), ''); }
+  try { if (fmt(nu, 'u') === '1') weekOverzicht(nu); } catch (err) { logFout('', 'weekoverzicht', String(err && err.message || err), ''); }
+  try { oudePropsOpruimen(nu); } catch (err) { /* niet erg */ }
+}
+
+function spoedVan(k) { return String(k.TELEFOON || '').replace(/^'/, ''); }
+
+/** Elk uur: klanten die op een nummer wachten meteen helpen zodra er een nummer is. */
+function uurRonde() {
+  try { stripePollen(); } catch (err) { logFout('', 'stripe', String(err && err.message || err), ''); }
+  try {
+    alleKlanten().filter(function (k) { return String(k.STATUS) === 'wacht op nummer'; })
+      .forEach(function (k) { koppelNummer(String(k.KLANT_ID)); });
+  } catch (err) { logFout('', 'uurronde', String(err && err.message || err), ''); }
+}
+
+/** Werkt alles? Alleen bij een probleem krijg je een mail. Kleine dingen worden vanzelf hersteld. */
+function gezondheid(nu) {
+  const p = [], hersteld = [];
+  if (MailApp.getRemainingDailyQuota && MailApp.getRemainingDailyQuota() < 25) p.push('Je kunt vandaag nog maar ' + MailApp.getRemainingDailyQuota() + ' mails sturen. Tijd voor Google Workspace (1500 mails per dag).');
+  const test = vapi('get', '/assistant?limit=1');
+  if (test.code === 401 || test.code === 403) p.push('Je Vapi-sleutel werkt niet meer. Zet hem opnieuw via 📞 Telefoniste → 🔑 Vapi-sleutel.');
+  else if (test.code !== 200) p.push('Vapi reageert niet goed (code ' + test.code + ').');
+  else {
+    alleKlanten().forEach(function (k) {
+      if (!isWaar(k.ACTIEF) || !k.VAPI_PHONE_ID || String(k.STATUS) === 'gestopt') return;
+      const n = vapi('get', '/phone-number/' + k.VAPI_PHONE_ID);
+      if (n.code === 404) { p.push((k.KLANT_NAAM_KORT || k.KLANT_ID) + ': het nummer bestaat niet meer in Vapi.'); return; }
+      if (n.code === 200 && n.body && n.body.assistantId !== String(k.VAPI_ASSISTANT_ID)) {
+        const r = vapi('patch', '/phone-number/' + k.VAPI_PHONE_ID, { provider: n.body.provider, assistantId: String(k.VAPI_ASSISTANT_ID) });
+        if (r.code < 300) hersteld.push((k.KLANT_NAAM_KORT || k.KLANT_ID) + ': nummer was losgeraakt, weer vastgezet.');
+        else p.push((k.KLANT_NAAM_KORT || k.KLANT_ID) + ': nummer hangt niet aan de telefoniste en vastzetten lukte niet.');
+      }
+    });
+  }
+  const vrij = vrijeNummers().length;
+  const wachten = alleKlanten().filter(function (k) { return String(k.STATUS) === 'wacht op nummer'; }).length;
+  if (vrij < AUTO.VOORRAAD_MIN && prop('AUTO_KOPEN') !== 'ja') p.push('Nog maar ' + vrij + ' vrij(e) nummer(s). Koop er een bij Telnyx, zodat nieuwe klanten meteen starten.');
+  if (wachten) p.push(wachten + ' klant(en) wachten op een nummer.');
+  const kapot = nummerRijen().filter(function (n) { return n.status === 'kapot'; });
+  if (kapot.length) p.push('Deze nummers lieten zich niet koppelen in Vapi: ' + kapot.map(function (n) { return mooiNummer(n.nummer); }).join(', ') +
+    '. Kijk in Vapi of ze nog werken. Werkt het weer? Zet in het tabblad Nummers de status op "vrij".');
+  if (prop('TWILIO_SID')) {
+    const b = twilio('get', '/Balance.json');
+    if (b.code === 200 && b.body && Number(b.body.balance) < 10) p.push('Je Twilio-tegoed is laag: ' + b.body.balance + ' ' + (b.body.currency || '') + '. Zet automatisch opwaarderen aan.');
+  }
+  if (prop('TELNYX_SLEUTEL')) {
+    const t = telnyx('get', '/balance');
+    const d = t.body && t.body.data;
+    if (t.code === 401 || t.code === 403) p.push('Je Telnyx-sleutel werkt niet meer. Zet hem opnieuw via 📞 Telefoniste → 📞 Telnyx koppelen.');
+    else if (t.code === 200 && d && Number(d.available_credit !== undefined ? d.available_credit : d.balance) < 10)
+      p.push('Je Telnyx-tegoed is laag: ' + (d.available_credit !== undefined ? d.available_credit : d.balance) + ' ' + (d.currency || '') + '. Zet automatisch opwaarderen aan (Billing → Auto-recharge).');
+  }
+  const gisteren = nu.getTime() - 86400000;
+  const fouten = blad(TAB.FOUTEN, KOP_FOUTEN).getDataRange().getValues().slice(1).filter(function (r) {
+    return Object.prototype.toString.call(r[0]) === '[object Date]' && r[0].getTime() > gisteren && !/^TEST/.test(String(r[1]));
+  });
+  if (fouten.length) p.push(fouten.length + ' foutmelding(en) in de afgelopen 24 uur. Kijk in het tabblad Fouten.');
+  zetProp('LAATSTE_CONTROLE', fmt(nu, 'yyyy-MM-dd HH:mm'));
+  if (p.length || hersteld.length) beheerMail(p.length ? '🩺 Controle: ' + p.length + ' ding(en) om naar te kijken' : '🩺 Controle: alles hersteld',
+    p.concat(hersteld.length ? ['Vanzelf opgelost:'].concat(hersteld) : []));
+  return { problemen: p, hersteld: hersteld };
+}
+
+function weekOverzicht(nu) {
+  const kl = alleKlanten();
+  const tel = function (s) { return kl.filter(function (k) { return String(k.STATUS || (isWaar(k.ACTIEF) ? 'live' : '')) === s; }).length; };
+  const betalend = kl.filter(function (k) { return String(k.STATUS) !== 'gestopt' && isWaar(k.ACTIEF) && (stripeAan() ? !!k.STRIPE_ABO : Number(k.PRIJS) > 0); });
+  const omzet = betalend.reduce(function (s, k) { return s + (Number(k.PRIJS) || 0); }, 0);
+  const week = nu.getTime() - 7 * 86400000;
+  const gesprekken = blad(TAB.MELDINGEN, KOP_MELDINGEN).getDataRange().getValues().slice(1).filter(function (r) {
+    return Object.prototype.toString.call(r[0]) === '[object Date]' && r[0].getTime() > week && !/^TEST/.test(String(r[1]));
+  });
+  beheerMail('📊 Vaklijn deze week', ['Klanten live: ' + tel('live'), 'Nog doorschakelen: ' + tel('doorschakelen'), 'Wachten op nummer: ' + tel('wacht op nummer'),
+    'Betalende klanten: ' + betalend.length, 'Inkomen per maand: € ' + omzet, '',
+    'Gesprekken deze week: ' + gesprekken.length, 'Spoed: ' + gesprekken.filter(function (r) { return r[6] === 'JA'; }).length,
+    'Vrije nummers: ' + vrijeNummers().length]);
+}
+
+function oudePropsOpruimen(nu) {
+  const p = PropertiesService.getScriptProperties();
+  if (!p.getProperties) return;
+  const alles = p.getProperties();
+  Object.keys(alles).forEach(function (k) {
+    const v = alles[k];
+    let t = 0;
+    if (/^(bev|bev-klaar):/.test(k)) { try { t = JSON.parse(v).t; } catch (e) { t = 0; } if (t && nu.getTime() - t > 7 * 86400000) wisProp(k); }
+    if (/^(stripe|gekocht|leeg|telnyxcred):/.test(k)) { const d = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : k.split(':').pop(); if (/^\d{4}-\d{2}-\d{2}$/.test(d) && nu.getTime() - parseLokaal(d, '12:00').getTime() > 31 * 86400000) wisProp(k); }
+  });
+}
+
+// ===================== INSTELLINGEN (menu) =====================
+function vraagInstelling(titel, uitleg, sleutel, controle) {
+  const ui = SpreadsheetApp.getUi();
+  const r = ui.prompt(titel, uitleg + (prop(sleutel) ? '\n\n(Er staat al iets. Laat leeg om het zo te laten.)' : ''), ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return false;
+  const v = r.getResponseText().trim();
+  if (!v) return !!prop(sleutel);
+  if (controle && !controle.test(v)) { ui.alert('Dat klopt niet helemaal. Kopieer het nog een keer precies.'); return false; }
+  zetProp(sleutel, v);
+  return true;
+}
+
+function koppelStripe() {
+  const ui = SpreadsheetApp.getUi();
+  if (!vraagInstelling('Stripe 1/3', 'Plak je Stripe "restricted key" (rk_live_...). Die key mag alleen Events lezen.', 'STRIPE_SLEUTEL', /^rk_(live|test)_\w+$/)) return;
+  if (!vraagInstelling('Stripe 2/3', 'Plak je Stripe-betaallink (https://buy.stripe.com/...).', 'STRIPE_BETAALLINK', /^https:\/\/buy\.stripe\.com\/\S+$/)) return;
+  if (!vraagInstelling('Stripe 3/3', 'Plak de link van je klantenportaal (https://billing.stripe.com/p/login/...).', 'STRIPE_PORTAAL', /^https:\/\/billing\.stripe\.com\/\S+$/)) return;
+  if (!prop('STRIPE_VANAF')) zetProp('STRIPE_VANAF', String(Math.floor(Date.now() / 1000) - 3600));
+  zorgVoorDagelijkseRonde();
+  const res = UrlFetchApp.fetch('https://api.stripe.com/v1/events?limit=1', { muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + prop('STRIPE_SLEUTEL') } });
+  ui.alert(res.getResponseCode() === 200 ? 'Stripe gekoppeld ✅ Vanaf nu kijkt het systeem elk uur zelf bij Stripe.'
+    : 'Opgeslagen, maar Stripe zegt nee (code ' + res.getResponseCode() + '). Heeft je key leesrecht op "Events"?');
+}
+
+function koppelTwilio() {
+  const ui = SpreadsheetApp.getUi();
+  if (!vraagInstelling('Twilio 1/2', 'Plak je Twilio Account SID (begint met AC).', 'TWILIO_SID', /^AC[0-9a-f]{32}$/)) return;
+  if (!vraagInstelling('Twilio 2/2', 'Plak je Twilio Auth Token.', 'TWILIO_TOKEN', /^[0-9a-f]{32}$/)) return;
+  const a = ui.alert('Automatisch bijkopen?', 'Wil je dat het systeem zelf een nummer koopt als er minder dan ' + AUTO.VOORRAAD_MIN + ' vrij zijn? (max 1 per dag)', ui.ButtonSet.YES_NO);
+  if (a === ui.Button.YES) {
+    if (!vraagInstelling('Bundle', 'Plak je goedgekeurde Twilio Regulatory Bundle SID (begint met BU).', 'TWILIO_BUNDLE', /^BU[0-9a-f]{32}$/)) return;
+    vraagInstelling('Adres', 'Plak je Twilio Address SID (begint met AD).', 'TWILIO_ADRES', /^AD[0-9a-f]{32}$/);
+    zetProp('AUTO_KOPEN', 'ja');
+  } else zetProp('AUTO_KOPEN', 'nee');
+  const s = synchroniseerNummers();
+  ui.alert(s.ok ? 'Gekoppeld ✅ Vrije nummers: ' + vrijeNummers().length : 'Opgeslagen, maar Vapi gaf geen antwoord. Staat je Vapi-sleutel goed?');
+}
+
+function koppelTelnyx() {
+  const ui = SpreadsheetApp.getUi();
+  if (!vraagInstelling('Telnyx', 'Plak je Telnyx API-sleutel (begint met KEY). Die vind je bij Telnyx onder "API Keys".', 'TELNYX_SLEUTEL', /^KEY[0-9A-Za-z_\-]{20,}$/)) return;
+  const t = telnyx('get', '/phone_numbers?page%5Bsize%5D=1');
+  if (t.code !== 200) { ui.alert('Opgeslagen, maar Telnyx zegt nee (code ' + t.code + '). Kopieer de sleutel nog een keer helemaal.'); return; }
+  zorgVoorDagelijkseRonde();
+  const s = synchroniseerNummers();
+  ui.alert(s.ok ? 'Telnyx gekoppeld ✅ Vrije nummers: ' + vrijeNummers().length + '\n\nKoop je een nummer bij Telnyx, dan zet het systeem het binnen een uur vanzelf klaar.'
+    : 'Telnyx werkt, maar Vapi gaf geen antwoord. Staat je Vapi-sleutel goed?');
+}
+
+function nummersBijwerken() {
+  const s = synchroniseerNummers(); afkoelenKlaar(); uurRonde();
+  SpreadsheetApp.getUi().alert(s.ok ? 'Klaar ✅ Vrije nummers: ' + vrijeNummers().length : 'Vapi gaf geen antwoord. Staat je Vapi-sleutel goed?');
+}

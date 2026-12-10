@@ -1,0 +1,8 @@
+{"versie":"20261210-202608","bestanden":[
+ {"naam":"appsscript","type":"JSON","pad":"appsscript.json"},
+ {"naam":"Code","type":"SERVER_JS","pad":"Code.gs"},
+ {"naam":"Tests","type":"SERVER_JS","pad":"Tests.gs"},
+ {"naam":"Onboarding","type":"SERVER_JS","pad":"Onboarding.gs"},
+ {"naam":"Formulier","type":"HTML","pad":"Formulier.html"},
+ {"naam":"Klanten","type":"HTML","pad":"Klanten.html"},
+ {"naam":"Automaat","type":"SERVER_JS","pad":"Automaat.gs"}]}

@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --navy:#1e3a6b; --ink:#18212c; --muted:#5d6977; --line:#d8dee6; --bg:#f4f6f9; }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.45 -apple-system, "Segoe UI", Arial, sans-serif; margin: 0; color: var(--ink); background: var(--bg); }
+  header { background: var(--navy); color: #fff; padding: 18px 16px 16px; }
+  header h2 { font-size: 18px; margin: 0 0 4px; }
+  header p { margin: 0; opacity: .85; font-size: 13.5px; }
+  form { padding: 4px 16px 16px; }
+  fieldset { border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 4px 14px 14px; margin: 14px 0 0; }
+  legend { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 0 6px; }
+  label { display: block; font-weight: 600; margin: 12px 0 0; }
+  small { display: block; font-weight: 400; color: var(--muted); margin: 2px 0 0; font-size: 12.5px; }
+  input, select { width: 100%; margin-top: 6px; font: inherit; font-size: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
+  input:focus, select:focus { outline: none; border-color: var(--navy); box-shadow: 0 0 0 3px rgba(30,58,107,.15); }
+  button { width: 100%; margin-top: 16px; padding: 14px; font: inherit; font-size: 16px; font-weight: 700; color: #fff; background: var(--navy); border: 0; border-radius: 10px; cursor: pointer; }
+  button:disabled { opacity: .55; }
+  #uit { padding: 0 16px 16px; }
+  .melding { margin-top: 12px; padding: 14px; border-radius: 12px; border: 1px solid transparent; }
+  .fout { background: #fdecec; color: #8a1c1c; border-color: #f5c2c2; }
+  .goed { background: #e8f5ec; color: #12512a; border-color: #bfe3cb; }
+  .waarschuw { background: #fff4e5; color: #7a4a00; border-color: #f3d9a8; margin: 14px 16px 0; }
+  ol { padding-left: 18px; margin: 8px 0 0; }
+  .goed p { margin: 10px 0 0; }
+</style>
+</head>
+<body>
+  <header>
+    <h2>➕ Nieuwe klant</h2>
+    <p>Vul 5 vakjes in en tik op de knop. De rest gaat vanzelf.</p>
+  </header>
+
+  <? if (!heeftSleutel) { ?>
+    <div class="melding waarschuw">Eerst één keer je Vapi-sleutel instellen: menu <b>📞 Telefoniste → 🔑 Vapi-sleutel</b>.</div>
+  <? } ?>
+
+  <form id="f" onsubmit="return verstuur(event)">
+    <fieldset><legend>Nodig</legend>
+    <label>1. Wat voor vakman?
+      <select name="vak">
+        <? for (var v = 0; v < vakken.length; v++) { ?><option><?= vakken[v] ?></option><? } ?>
+      </select></label>
+    <label>2. Naam van het bedrijf
+      <input name="naam" required placeholder="Installatiebedrijf De Vries" autocomplete="off"></label>
+    <label>3. Plaats
+      <input name="plaats" required placeholder="Roermond" autocomplete="off"></label>
+    <label>4. E-mail van de klant
+      <small>Hier komen de meldingen en afspraken.</small>
+      <input name="email" type="email" required placeholder="info@devries.nl" autocomplete="off"></label>
+    <label>5. 06-nummer van de klant
+      <small>Hierheen wordt doorverbonden bij spoed.</small>
+      <input name="spoednummer" type="tel" required placeholder="0612345678" autocomplete="off"></label>
+    </fieldset>
+    <fieldset><legend>Mag leeg</legend>
+    <label>Prijs per maand in euro
+      <small>Leeg = gratis. Vul je iets in, dan krijg jij elke maand vanzelf een mail om te laten betalen.</small>
+      <input name="prijs" inputmode="decimal" placeholder="129"></label>
+
+    <label>Werktijden
+      <select name="werktijden">
+        <? for (var i = 0; i < werktijden.length; i++) { ?><option><?= werktijden[i] ?></option><? } ?>
+      </select></label>
+    <label>Voorrijkosten in euro (mag leeg)
+      <input name="voorrijkosten" inputmode="decimal" placeholder="45"></label>
+    <label>Mag de telefoniste afspraken plannen?
+      <select name="plannen">
+        <option value="nee">Nee, de vakman belt zelf terug (makkelijkst)</option>
+        <option value="ja">Ja, in een agenda</option>
+      </select></label>
+    <label>Alleen bij "Ja": Google Agenda van de klant
+      <small>Leeg = ik maak een nieuwe agenda voor deze klant.</small>
+      <input name="agenda" type="email" placeholder="devries@gmail.com" autocomplete="off"></label>
+    </fieldset>
+
+    <button id="knop" type="submit">Maak telefoniste aan</button>
+  </form>
+  <div id="uit"></div>
+
+<script>
+  function verstuur(e) {
+    e.preventDefault();
+    var f = document.getElementById('f'), knop = document.getElementById('knop'), uit = document.getElementById('uit');
+    var data = {}; Array.prototype.forEach.call(f.elements, function (el) { if (el.name) data[el.name] = el.value; });
+    knop.disabled = true; knop.textContent = 'Bezig… (± 10 seconden)'; uit.innerHTML = '';
+    google.script.run
+      .withSuccessHandler(function (r) {
+        knop.disabled = false; knop.textContent = 'Maak telefoniste aan';
+        var d = document.createElement('div');
+        if (r && r.ok) {
+          d.className = 'melding goed';
+          d.innerHTML = '<b>Klaar ✅</b><ol>' +
+            '<li>Telefoniste "<span class="a"></span>" staat in Vapi.</li>' +
+            '<li>Agenda: <span class="b"></span>.</li>' +
+            '<li>Meldingen gaan naar <span class="c"></span>.</li></ol>' +
+            '<p><b>Nog 2 dingen:</b></p><ol>' +
+            '<li>Vapi → Phone Numbers → kies een nummer → zet deze telefoniste erop.</li>' +
+            '<li>De klant zet zijn telefoon door naar dat nummer (zie handboek).</li></ol>' +
+            '<p>Daarna gaat alles vanzelf, ook de maandelijkse mails.</p>';
+          d.querySelector('.a').textContent = r.assistent;
+          d.querySelector('.b').textContent = r.agenda;
+          d.querySelector('.c').textContent = r.email;
+          f.reset();
+        } else {
+          d.className = 'melding fout';
+          d.textContent = (r && r.fout) || 'Er ging iets mis. Probeer het opnieuw.';
+        }
+        uit.appendChild(d);
+      })
+      .withFailureHandler(function (err) {
+        knop.disabled = false; knop.textContent = 'Maak telefoniste aan';
+        var d = document.createElement('div'); d.className = 'melding fout';
+        d.textContent = 'Er ging iets mis: ' + (err && err.message || err);
+        uit.appendChild(d);
+      })
+      .maakKlant(data);
+    return false;
+  }
+</script>
+</body>
+</html>

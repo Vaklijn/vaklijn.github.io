@@ -206,7 +206,8 @@ function noteerMelding(klant, args, msg) {
   }
   // Alleen een afspraak bevestigen die echt in de agenda staat. Anders is het een wens en wordt er teruggebeld.
   const echteAfspraak = afspraakIsEcht(klant, args.afspraak, echtId);
-  if (!echteAfspraak && String(args.afspraak || '').trim()) {
+  const wens = !echteAfspraak && String(args.afspraak || '').trim() ? 'ja' : '';
+  if (wens) {
     args = Object.assign({}, args, { probleem: schoon(String(args.probleem || '') + ' (wens van de beller: ' + schoon(args.afspraak, 80) + ', nog niet ingepland)', 500), afspraak: '' });
   }
   verwerkEindrapport(klant, {
@@ -216,7 +217,7 @@ function noteerMelding(klant, args, msg) {
     artifact: { transcript: '' },
   });
   if (isWaar(args.spoed)) return 'Spoedmelding is genoteerd. Verbind nu meteen door met transferCall, zonder iets te zeggen. Mag of lukt doorverbinden niet in dit gesprek: zeg dan alleen dat ' + klant.KLANT_NAAM_KORT + ' zo snel mogelijk terugbelt en roep endCall aan.';
-  return 'Melding is genoteerd. Zeg nu eerst hardop deze zin tegen de beller: "' + afsluitZin(klant, args.afspraak) +
+  return 'Melding is genoteerd. Zeg nu eerst hardop deze zin tegen de beller: "' + afsluitZin(klant, args.afspraak, wens) +
     '" Roep pas daarna endCall aan. Zeg niet dat je iets doorgeeft of noteert.';
 }
 
@@ -230,7 +231,9 @@ function afspraakIsEcht(klant, afspraak, callId) {
   return false;
 }
 
-function afsluitZin(klant, afspraak) {
+function afsluitZin(klant, afspraak, wens) {
+  // De beller wilde een vaste tijd, maar die staat niet in de agenda: eerlijk zeggen, zodat hij niet denkt dat het vaststaat.
+  if (wens) return 'Een vaste tijd kan ik zelf niet vastleggen. Uw voorkeur is doorgegeven en ' + klant.KLANT_NAAM_KORT + ' belt u zo snel mogelijk terug, uiterlijk de volgende werkdag, om een tijd af te spreken.';
   const a = String(afspraak || '').trim();
   const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(a);
   const d = m ? parseLokaal(m[1], m[2]) : null;

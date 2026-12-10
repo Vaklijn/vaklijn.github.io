@@ -59,6 +59,15 @@ function doGet(e) {
   return json({ ok: true, dienst: 'ai-telefoniste-kern', versie: versie });
 }
 
+/** Demo op de website: de telefoniste gebruikt de bedrijfsnaam die de bezoeker intypte, nooit "Testbedrijf". */
+function demoNaam(klant, msg) {
+  if (!klant || String(klant.KLANT_ID) !== 'TEST') return klant;
+  const call = (msg && msg.call) || {};
+  const vv = (call.assistantOverrides && call.assistantOverrides.variableValues) || (msg && msg.assistantOverrides && msg.assistantOverrides.variableValues) || {};
+  const naam = schoon(vv.bedrijf, 60) || 'Installatiebedrijf Demo';
+  return Object.assign({}, klant, { KLANT_NAAM: naam, KLANT_NAAM_KORT: naam });
+}
+
 /** Pure verwerking, los van HTTP: ook gebruikt door de tests. Gooit nooit een fout. */
 function verwerkVerzoek(klantId, sleutel, body) {
   const msg = body && body.message;
@@ -78,6 +87,7 @@ function verwerkVerzoek(klantId, sleutel, body) {
   }
 
   if (msg.type === 'tool-calls') {
+    klant = demoNaam(klant, msg);
     return toolAntwoord(toolCalls.map(function (tc) {
       let tekst;
       try {

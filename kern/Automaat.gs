@@ -720,10 +720,35 @@ function spoedVan(k) { return String(k.TELEFOON || '').replace(/^'/, ''); }
 /** Elk uur: klanten die op een nummer wachten meteen helpen zodra er een nummer is. */
 function uurRonde() {
   try { stripePollen(); } catch (err) { logFout('', 'stripe', String(err && err.message || err), ''); }
+  try { assistentenBijwerken(false); } catch (err) { logFout('', 'assistenten-bijwerken', String(err && err.message || err), ''); }
   try {
     alleKlanten().filter(function (k) { return String(k.STATUS) === 'wacht op nummer'; })
       .forEach(function (k) { koppelNummer(String(k.KLANT_ID)); });
   } catch (err) { logFout('', 'uurronde', String(err && err.message || err), ''); }
+}
+
+/**
+ * Is de tekst van de telefoniste verbeterd (via een update)? Dan krijgen alle bestaande klanten die verbetering ook.
+ * Draait elk uur, maar doet alleen iets als de tekst echt is veranderd.
+ */
+function assistentenBijwerken(forceer) {
+  const tekst = SJABLOON + STAP_ZELF + STAP_PLANNEN;
+  let h = 0;
+  for (let i = 0; i < tekst.length; i++) h = (h * 31 + tekst.charCodeAt(i)) | 0;
+  const versie = tekst.length + '-' + (h >>> 0).toString(36);
+  if (forceer !== true && prop('ASSISTENT_VERSIE') === versie) return 'Alle telefonistes zijn al bij.';
+  let goed = 0, mis = 0;
+  alleKlanten().filter(function (k) { return k.VAPI_ASSISTANT_ID && String(k.STATUS) !== 'gestopt' && String(k.PLAATS || '').trim(); }).forEach(function (k) {
+    try {
+      const a = bouwAssistent({ id: String(k.KLANT_ID), naam: String(k.KLANT_NAAM), kort: String(k.KLANT_NAAM_KORT || k.KLANT_NAAM), vakNaam: String(k.VAK || ''),
+        plaats: String(k.PLAATS), spoed: spoedVan(k), werktijden: String(k.WERKTIJDEN || ''), euro: String(k.VOORRIJKOSTEN || ''), plannen: !!k.AGENDA_ID, geheim: String(k.SLEUTEL) });
+      const r = vapi('patch', '/assistant/' + encodeURIComponent(String(k.VAPI_ASSISTANT_ID)), a);
+      if (r.code >= 200 && r.code < 300) goed++;
+      else { mis++; logFout(String(k.KLANT_ID), 'assistent-bijwerken', 'Vapi ' + r.code, JSON.stringify(r.body).slice(0, 800)); }
+    } catch (err) { mis++; logFout(String(k.KLANT_ID), 'assistent-bijwerken', String(err && err.message || err), ''); }
+  });
+  if (!mis) zetProp('ASSISTENT_VERSIE', versie);
+  return goed + ' telefonistes bijgewerkt' + (mis ? ', ' + mis + ' mislukt (zie tabblad Fouten)' : '') + '.';
 }
 
 /** Werkt alles? Alleen bij een probleem krijg je een mail. Kleine dingen worden vanzelf hersteld. */

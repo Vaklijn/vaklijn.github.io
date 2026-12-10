@@ -200,7 +200,7 @@ function noteerMelding(klant, args, msg) {
     analysis: { summary: schoon(args.samenvatting, 2000), structuredData: args },
     artifact: { transcript: '' },
   });
-  if (isWaar(args.spoed)) return 'Spoedmelding is doorgegeven. Zeg dat ' + klant.KLANT_NAAM_KORT + ' zo snel mogelijk terugbelt en neem afscheid.';
+  if (isWaar(args.spoed)) return 'Spoedmelding is genoteerd. Verbind nu meteen door met transferCall, zonder iets te zeggen. Mag of lukt doorverbinden niet in dit gesprek: zeg dan alleen dat ' + klant.KLANT_NAAM_KORT + ' zo snel mogelijk terugbelt en roep endCall aan.';
   return 'Melding is genoteerd. Zeg nu eerst hardop deze zin tegen de beller: "' + afsluitZin(klant, args.afspraak) +
     '" Roep pas daarna endCall aan. Zeg niet dat je iets doorgeeft of noteert.';
 }

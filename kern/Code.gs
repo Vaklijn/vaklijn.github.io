@@ -50,6 +50,7 @@ function doPost(e) {
 
 function doGet(e) {
   const p = (e && e.parameter) || {};
+  if (p.actie === 'demofout') { demoFout(p.r); return json({ ok: true }); }
   if (p.actie && typeof automaatGet === 'function') {
     try { const r = automaatGet(p); if (r) return r; }
     catch (err) { logFout('', 'pagina', String(err && err.message || err), String(err && err.stack || '')); }
@@ -57,6 +58,23 @@ function doGet(e) {
   let versie = 'handmatig';
   try { versie = PropertiesService.getScriptProperties().getProperty('CODE_VERSIE') || 'handmatig'; } catch (err) { /* geen versie is ook goed */ }
   return json({ ok: true, dienst: 'ai-telefoniste-kern', versie: versie });
+}
+
+/**
+ * De demo op de website kon niet starten (bijvoorbeeld Vapi-tegoed op). Dan zie je het meteen, niet pas als een lead klaagt.
+ * Iedereen kan deze link aanroepen, dus hooguit 1 mail per uur.
+ */
+function demoFout(reden) {
+  try {
+    const r = String(reden || '').replace(/[^\w .:,()'\-\/]/g, '').slice(0, 200);
+    const c = CacheService.getScriptCache();
+    if (c.get('alarm:demo')) return false;
+    c.put('alarm:demo', '1', 3600);
+    if (geldigeEmail(BEHEER.BEHEERDER_EMAIL)) MailApp.sendEmail(BEHEER.BEHEERDER_EMAIL, '⚠️ Demo op vaklijn.com startte niet',
+      'Een bezoeker probeerde de demo, maar die startte niet.\nReden volgens de browser: ' + (r || 'onbekend') + '\n\n' +
+      'Meestal is je Vapi-tegoed op. Kijk op dashboard.vapi.ai bij Billing en zet auto-reload aan.\nKomt het door de microfoon van de bezoeker, dan hoef je niks te doen.');
+    return true;
+  } catch (err) { return false; }
 }
 
 /** Demo op de website: de telefoniste gebruikt de bedrijfsnaam die de bezoeker intypte, nooit "Testbedrijf". */

@@ -728,7 +728,7 @@ function updaterApi(methode, pad, body) {
   });
   const code = r.getResponseCode(), tekst = r.getContentText();
   if (code >= 300) {
-    if (/has not been used|disabled|PERMISSION_DENIED/i.test(tekst)) throw new Error('Zet eerst de Apps Script API aan: script.google.com/home/usersettings (' + code + ')');
+    if (/has not been used|disabled|PERMISSION_DENIED/i.test(tekst)) throw new Error('Apps Script API weigert (' + code + '). Staat de API aan op script.google.com/home/usersettings en staat stuk 3 (appsscript.json) erin? Google zegt: ' + tekst.replace(/\s+/g, ' ').slice(0, 250));
     throw new Error('Apps Script API ' + code + ': ' + tekst.slice(0, 300));
   }
   return JSON.parse(tekst || '{}');

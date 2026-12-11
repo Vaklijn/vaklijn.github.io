@@ -170,7 +170,7 @@ function dashboardGegevens(nu) {
       const spoed = String(r[6]) === 'JA';
       if (t >= weekGrens) { d.week++; perKlant[id] = (perKlant[id] || 0) + 1; }
       if (fmt(t, 'yyyy-MM-dd') === vandaag) { d.vandaag++; if (spoed) d.spoedVandaag++; }
-      if (d.meldingen.length < 30) d.meldingen.push({ tijd: fmt(t, fmt(t, 'yyyy-MM-dd') === vandaag ? 'HH:mm' : 'd MMM HH:mm'), klant: namen[id] || id, naam: String(r[2] || ''),
+      if (d.meldingen.length < 30) d.meldingen.push({ tijd: fmt(t, fmt(t, 'yyyy-MM-dd') === vandaag ? 'HH:mm' : 'd MMM HH:mm'), kid: id, klant: namen[id] || id, naam: String(r[2] || ''),
         telefoon: String(r[3] || '').replace(/^'/, ''), adres: String(r[4] || ''), probleem: String(r[5] || ''), afspraak: String(r[7] || ''), samenvatting: String(r[8] || '').slice(0, 400), spoed: spoed, vandaag: fmt(t, 'yyyy-MM-dd') === vandaag });
     }
   }
@@ -470,7 +470,8 @@ function gesprekkenNalopen(nu) {
   if (r.code !== 200) return -1;
   const lijst = Array.isArray(r.body) ? r.body : ((r.body && r.body.results) || []);
   const perAssistent = {};
-  alleKlanten().forEach(function (k) { if (k.VAPI_ASSISTANT_ID && String(k.KLANT_ID) !== 'TEST') perAssistent[String(k.VAPI_ASSISTANT_ID)] = String(k.KLANT_ID); });
+  // Niet voor gestopte klanten: die krijgen via de gewone weg ook geen meldingen meer. Gepauzeerd telt wel mee.
+  alleKlanten().forEach(function (k) { if (k.VAPI_ASSISTANT_ID && String(k.KLANT_ID) !== 'TEST' && String(k.STATUS) !== 'gestopt') perAssistent[String(k.VAPI_ASSISTANT_ID)] = String(k.KLANT_ID); });
   let sh = null; try { sh = blad(TAB.MELDINGEN, KOP_MELDINGEN); } catch (err) { return -1; }
   let gered = 0;
   lijst.forEach(function (c) {

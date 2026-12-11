@@ -72,9 +72,9 @@ function doGet(e) {
     try { const r = automaatGet(p); if (r) return r; }
     catch (err) { logFout('', 'pagina', String(err && err.message || err), String(err && err.stack || '')); }
   }
-  let versie = 'handmatig';
-  try { versie = PropertiesService.getScriptProperties().getProperty('CODE_VERSIE') || 'handmatig'; } catch (err) { /* geen versie is ook goed */ }
-  return json({ ok: true, dienst: 'ai-telefoniste-kern', versie: versie });
+  let versie = 'handmatig', rook = '';
+  try { const pr = PropertiesService.getScriptProperties(); versie = pr.getProperty('CODE_VERSIE') || 'handmatig'; rook = pr.getProperty('ROOK') || ''; } catch (err) { /* geen versie is ook goed */ }
+  return json({ ok: true, dienst: 'ai-telefoniste-kern', versie: versie, rooktest: rook });
 }
 
 /**
@@ -110,9 +110,10 @@ function verwerkVerzoek(klantId, sleutel, body) {
   let klant = null;
   try { klant = laadKlant(klantId); } catch (err) { logFout(klantId, 'klantprofiel', String(err.message || err), ''); }
 
-  const geweigerd = !klant || !klant.ACTIEF || !sleutel || sleutel !== klant.SLEUTEL;
+  // Gepauzeerd (ACTIEF nee) is NIET geweigerd: de telefoniste belooft dan terugbellen, dus de melding moet de vakman wel bereiken.
+  const geweigerd = !klant || klant.GESTOPT || !sleutel || sleutel !== klant.SLEUTEL;
   if (geweigerd) {
-    if (klantId || sleutel) logFout(klantId, 'toegang', klant ? 'verkeerde sleutel of klant inactief' : 'onbekende klant', '');
+    if (klantId || sleutel) logFout(klantId, 'toegang', !klant ? 'onbekende klant' : klant.GESTOPT ? 'klant is gestopt' : 'verkeerde sleutel', '');
     if (toolCalls.length) return toolAntwoord(toolCalls.map(function (tc) { return { id: tc.id, tekst: veiligTerugbellen(null) }; }));
     return { ok: false, fout: 'geen toegang' };
   }
@@ -126,7 +127,8 @@ function verwerkVerzoek(klantId, sleutel, body) {
     return toolAntwoord(toolCalls.map(function (tc) {
       let tekst;
       try {
-        if (tc.naam === 'zoek_tijden') tekst = zoekTijden(klant, tc.args);
+        if (!klant.ACTIEF && (tc.naam === 'zoek_tijden' || tc.naam === 'maak_afspraak')) tekst = 'Afspraken plannen kan nu niet. ' + terugbelZin(klant);
+        else if (tc.naam === 'zoek_tijden') tekst = zoekTijden(klant, tc.args);
         else if (tc.naam === 'maak_afspraak') tekst = maakAfspraak(klant, tc.args, msg);
         else if (tc.naam === 'noteer_melding') tekst = noteerMelding(klant, tc.args, msg);
         else if (tc.naam === 'check_adres') tekst = checkAdres(klant, tc.args);
@@ -376,6 +378,7 @@ function verwerkEindrapport(klant, msg) {
     if (!normaliseerTelefoon(telefoon)) controle.push('geen geldig telefoonnummer');
     if (!probleem && !samenvatting) controle.push('geen inhoud, lees transcript');
     const leeg = !naam && !probleem && !samenvatting && transcript.length < 40;
+    const eerder = leeg ? '' : eerderGebeld(sh, klant.KLANT_ID, telefoon, callId);
 
     try { sh.appendRow([new Date(), klant.KLANT_ID, tekstCel(naam), "'" + telefoon, tekstCel(adres), tekstCel(probleem), spoed ? 'JA' : 'nee',
       tekstCel(afspraak || (voorkeur ? 'voorkeur: ' + voorkeur : '')), tekstCel(samenvatting), controle.join('; '), schoon(msg.endedReason, 60), callId, tekstCel(transcript)]); }
@@ -405,17 +408,37 @@ function verwerkEindrapport(klant, msg) {
     }
     // Afspraak al gemaild en niks bijzonders? Dan geen tweede mail: de klant heeft alles al.
     if (!spoed && !controle.length && afspraakAlGemaild(klant.KLANT_ID, callId, naam, afspraakStart)) return;
-    const onderwerp = (spoed ? 'SPOED: ' : '') + (controle.length ? '[CONTROLEER] ' : '') + 'Melding ' + (naam || telefoon || 'onbekende beller');
+    const onderwerp = (spoed ? 'SPOED: ' : '') + (controle.length ? '[CONTROLEER] ' : '') + (eerder ? '2e keer: ' : '') + 'Melding ' + (naam || telefoon || 'onbekende beller');
     stuurMail(klant, onderwerp, [
       spoed ? '!!! SPOED: bel deze klant direct terug !!!' : (afspraak ? 'Er is een afspraak gemaakt.' : 'Bel deze klant terug.'),
       'Naam:      ' + (naam || 'onbekend'), 'Telefoon:  ' + (telefoon || '-'),
       'Wanneer:   ' + (afspraak || (voorkeur ? 'nog geen afspraak (beller: ' + voorkeur + ')' : 'nog geen afspraak')), 'Adres:     ' + (adres || '-'), 'Probleem:  ' + (probleem || '-'),
       controle.length ? 'Let op:    ' + controle.join('; ') : null,
+      eerder ? 'Belde al eerder vandaag om ' + eerder + '. Deze beller wacht dus al: bel hem als eerste terug.' : null,
       samenvatting ? 'Samenvatting:' : null, samenvatting || null,
     ]);
   } finally {
     lock.releaseLock();
   }
+}
+
+/** Belde dit nummer de afgelopen 24 uur al eens voor deze klant? Geeft de tijd ("09:41") of ''. */
+function eerderGebeld(sh, klantId, telefoon, callId) {
+  try {
+    const nr = normaliseerTelefoon(telefoon);
+    if (!nr || !sh || !sh.getLastRow) return '';
+    const laatste = sh.getLastRow();
+    if (laatste < 2) return '';
+    const n = Math.min(300, laatste - 1), grens = Date.now() - 86400000;
+    const rijen = sh.getRange(laatste - n + 1, 1, n, 12).getValues();
+    for (let i = rijen.length - 1; i >= 0; i--) {
+      const r = rijen[i], t = r[0] instanceof Date ? r[0] : new Date(r[0]);
+      if (isNaN(t.getTime()) || t.getTime() < grens) continue;
+      if (String(r[1]) !== String(klantId) || (callId && String(r[11]) === callId)) continue;
+      if (normaliseerTelefoon(String(r[3]).replace(/^'/, '')) === nr) return fmt(t, 'HH:mm');
+    }
+  } catch (err) { /* nooit de melding tegenhouden */ }
+  return '';
 }
 
 // ===================== AGENDA-LOGICA =====================
@@ -717,6 +740,7 @@ function laadKlant(klantId) {
       WERKTIJDEN: String(r.WERKTIJDEN || 'ma-vr 08:00-17:00').trim(),
       AFSPRAAK_DUUR_MIN: Math.max(15, Math.min(480, Number(r.AFSPRAAK_DUUR_MIN) || 60)),
       ACTIEF: isWaar(r.ACTIEF),
+      GESTOPT: String(r.STATUS || '').trim() === 'gestopt',
       NUMMER: String(r.NUMMER || '').replace(/^'/, '').trim(),
       AFWEZIG_TOT: r.AFWEZIG_TOT instanceof Date ? fmt(r.AFWEZIG_TOT, 'yyyy-MM-dd') : (/^\d{4}-\d{2}-\d{2}$/.test(String(r.AFWEZIG_TOT || '').trim()) ? String(r.AFWEZIG_TOT).trim() : ''),
     };
@@ -859,6 +883,7 @@ function updaterCheck(forceer) {
     const man = JSON.parse(updaterHaal('versie.json'));
     if (!man || !man.versie || !Array.isArray(man.bestanden) || !man.bestanden.length) throw new Error('versie.json klopt niet');
     if (forceer !== true && man.versie === props.getProperty('CODE_VERSIE')) return 'Al de nieuwste versie (' + man.versie + ').';
+    if (forceer !== true && man.versie === props.getProperty('AFGEKEURD')) return 'Versie ' + man.versie + ' is afgekeurd door de rooktest; wacht op een nieuwe.';
     const files = man.bestanden.map(function (b) {
       const bron = updaterHaal(b.pad);
       if (bron.length < 20) throw new Error('Bestand leeg: ' + b.pad);
@@ -871,7 +896,24 @@ function updaterCheck(forceer) {
     const v = updaterApi('post', id + '/versions', { description: 'auto ' + man.versie });
     updaterApi('put', id + '/deployments/' + UPDATE.DEPLOYMENT_ID,
       { deploymentConfig: { versionNumber: v.versionNumber, manifestFileName: 'appsscript', description: 'auto ' + man.versie } });
+    // Rooktest: werkt de nieuwe versie echt? Zo niet, meteen terug naar de vorige, zodat de telefonistes blijven werken.
+    const fout = rookTest();
+    props.setProperty('ROOK', fout ? 'fout ' + man.versie + ': ' + fout.slice(0, 120) : 'ok ' + man.versie);
+    if (fout) {
+      const vorige = Number(props.getProperty('GOEDE_VERSIE_NR') || 0);
+      let terug = false;
+      if (vorige) {
+        try { updaterApi('put', id + '/deployments/' + UPDATE.DEPLOYMENT_ID, { deploymentConfig: { versionNumber: vorige, manifestFileName: 'appsscript', description: 'terug na rooktest ' + man.versie } }); terug = true; }
+        catch (e) { /* hieronder gemeld */ }
+      }
+      props.setProperty('AFGEKEURD', man.versie);
+      if (!terug) props.setProperty('CODE_VERSIE', man.versie); // er is geen vorige om naar terug te gaan: de nieuwe draait dus echt
+      if (geldigeEmail(BEHEER.BEHEERDER_EMAIL)) MailApp.sendEmail(BEHEER.BEHEERDER_EMAIL, terug ? '🛟 Update teruggedraaid: telefonistes werken gewoon' : '🚨 Update faalt de rooktest',
+        'Nieuwe code ' + man.versie + ' werkte niet goed: ' + fout + '\n\n' + (terug ? 'De vorige versie staat weer aan. Bellers merken niks.' : 'Terugzetten lukte niet. Kijk meteen op script.google.com (Implementaties beheren).'));
+      return 'Rooktest mislukt (' + fout + '), ' + (terug ? 'vorige versie ' + vorige + ' teruggezet.' : 'terugzetten lukte niet.');
+    }
     props.setProperty('CODE_VERSIE', man.versie);
+    props.setProperty('GOEDE_VERSIE_NR', String(v.versionNumber));
     try { versieAlarm(id, v.versionNumber); } catch (e) { /* alleen een waarschuwing */ }
     return 'Bijgewerkt naar versie ' + man.versie + ' (Apps Script versie ' + v.versionNumber + ').';
   } catch (err) {
@@ -883,6 +925,32 @@ function updaterCheck(forceer) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/**
+ * Test de web-app van buitenaf, precies zoals Vapi hem aanroept. Geeft '' als alles werkt, anders de reden.
+ * Doet een gewone opvraag en een echte tool-aanroep (adrescontrole met een foute postcode: geen mail, geen kosten).
+ */
+function rookTest() {
+  const url = 'https://script.google.com/macros/s/' + UPDATE.DEPLOYMENT_ID + '/exec';
+  let reden = '';
+  for (let poging = 0; poging < 3; poging++) {
+    Utilities.sleep(poging ? 8000 : 4000);
+    try {
+      const g = UrlFetchApp.fetch(url + '?rook=' + Date.now(), { muteHttpExceptions: true, followRedirects: true });
+      let gj = null; try { gj = JSON.parse(g.getContentText()); } catch (e) { gj = null; }
+      if (g.getResponseCode() !== 200 || !gj || gj.ok !== true) { reden = 'web-app antwoordt niet goed (code ' + g.getResponseCode() + ')'; continue; }
+      const t = laadKlant('TEST');
+      if (!t || !t.ACTIEF || !t.SLEUTEL) return '';
+      const body = { message: { type: 'tool-calls', toolCallList: [{ id: 'rook', type: 'function', function: { name: 'check_adres', arguments: { postcode: '12', huisnummer: '1' } } }] } };
+      const r = UrlFetchApp.fetch(url + '?klant=TEST&key=' + encodeURIComponent(t.SLEUTEL), { method: 'post', contentType: 'application/json', payload: JSON.stringify(body), muteHttpExceptions: true, followRedirects: true });
+      let rj = null; try { rj = JSON.parse(r.getContentText()); } catch (e) { rj = null; }
+      const res = rj && rj.results && rj.results[0];
+      if (res && res.toolCallId === 'rook' && /postcode/i.test(String(res.result))) return '';
+      reden = 'tool-aanroep gaf geen goed antwoord: ' + String(r.getContentText()).slice(0, 120);
+    } catch (err) { reden = String(err && err.message || err).slice(0, 150); }
+  }
+  return reden;
 }
 
 /**

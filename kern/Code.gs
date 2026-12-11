@@ -367,6 +367,7 @@ function verwerkEindrapport(klant, msg) {
     Object.keys(so).forEach(function (k) { if (so[k] && typeof so[k].result === 'object') vul(d, so[k].result); });
 
     const beller = (msg.customer && msg.customer.number) || (msg.call && msg.call.customer && msg.call.customer.number) || '';
+    try { belRem(klant, normaliseerTelefoon(beller) || schoon(beller, 30)); } catch (err) { /* de rem mag een melding nooit tegenhouden */ }
     const telefoon = normaliseerTelefoon(d.telefoon) || normaliseerTelefoon(beller) || schoon(d.telefoon || beller, 30);
     const spoed = isWaar(d.spoed) || spoedWoord(klant, (d.probleem || '') + ' ' + (a.summary || ''));
     const samenvatting = schoon(a.summary, 2000);
@@ -936,6 +937,34 @@ function updaterCheck(forceer) {
  * Test de web-app van buitenaf, precies zoals Vapi hem aanroept. Geeft '' als alles werkt, anders de reden.
  * Doet een gewone opvraag en een echte tool-aanroep (adrescontrole met een foute postcode: geen mail, geen kosten).
  */
+/**
+ * Kostenrem: elk gesprek kost Vapi-tegoed. Belt één nummer heel vaak (robot, grap) of krijgt één klant
+ * ineens extreem veel gesprekken, dan krijg jij 1 mail. De gesprekken zelf gaan gewoon door.
+ */
+const REM = { NUMMER: 6, KLANT: 40 }; // per dag
+function belRem(klant, nummer) {
+  const id = String(klant.KLANT_ID || '');
+  if (!id || id === 'TEST' || !geldigeEmail(BEHEER.BEHEERDER_EMAIL)) return '';
+  const c = CacheService.getScriptCache(), dag = fmt(new Date(), 'yyyyMMdd');
+  const tel = function (k) { const n = (Number(c.get(k)) || 0) + 1; c.put(k, String(n), 21600); return n; };
+  const naam = klant.KLANT_NAAM_KORT || klant.KLANT_NAAM || id;
+  const meld = function (sl, onderwerp, regels) {
+    if (c.get(sl)) return ''; c.put(sl, '1', 21600);
+    MailApp.sendEmail(BEHEER.BEHEERDER_EMAIL, onderwerp, regels.concat(['', 'Elk gesprek kost Vapi-tegoed. De telefoniste blijft gewoon opnemen.']).join('\n'));
+    return onderwerp;
+  };
+  const perKlant = tel('rem:k:' + id + ':' + dag);
+  if (perKlant >= REM.KLANT) return meld('rem:km:' + id + ':' + dag, '⚠️ Heel veel gesprekken bij ' + naam,
+    [naam + ' heeft vandaag al ' + perKlant + ' gesprekken gehad. Dat is veel meer dan normaal.',
+      'Kijk in de kantoor-app of het echte klanten zijn. Zo niet: bel de vakman even.']);
+  if (!nummer) return '';
+  const perNr = tel('rem:n:' + id + ':' + nummer + ':' + dag);
+  if (perNr >= REM.NUMMER) return meld('rem:nm:' + id + ':' + nummer + ':' + dag, '⚠️ Eén nummer belt heel vaak naar ' + naam,
+    ['Het nummer ' + nummer + ' belde vandaag al ' + perNr + ' keer naar ' + naam + '.',
+      'Misschien een robot of een grap. Of iemand die echt dringend hulp nodig heeft: kijk even in de meldingen.']);
+  return '';
+}
+
 /**
  * Elke dag een nep-telefoontje als zelftest (kost niets bij Vapi: alleen ons eigen adres-hulpje).
  * Mislukt? Dan krijg jij een mail. Na de eerste mail niet elke dag opnieuw: pas weer als het tussendoor goed ging.

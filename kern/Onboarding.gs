@@ -47,6 +47,7 @@ function onOpen() {
     .addItem('💳 Stripe koppelen (betalen)', 'koppelStripe')
     .addItem('🔄 Nummers bijwerken', 'nummersBijwerken')
     .addItem('⛔ Klant stoppen', 'klantStoppenMenu')
+    .addItem('🔐 Nieuwe kantoor-link (telefoon kwijt?)', 'nieuweKantoorLink')
     .addSeparator()
     .addItem('✅ Alles testen', 'testAlles')
     .addItem('🔄 Code bijwerken', 'updaterNu')

@@ -98,6 +98,15 @@ function dashboardKlaarzetten() {
   return 'gemaild';
 }
 
+/** Telefoon kwijt of link per ongeluk gedeeld? Nieuwe sleutel: de oude link werkt meteen niet meer. */
+function nieuweKantoorLink(stil) {
+  zetProp('DASH_SLEUTEL', Utilities.getUuid().replace(/-/g, '') );
+  zetProp('DASH_MAIL', '');
+  const r = dashboardKlaarzetten();
+  if (stil !== true) try { SpreadsheetApp.getUi().alert('Klaar', 'De oude kantoor-link werkt niet meer. De nieuwe link staat in je mail. Open die op je telefoon en zet hem opnieuw op je beginscherm.', SpreadsheetApp.getUi().ButtonSet.OK); } catch (err) { /* geen scherm: ook goed */ }
+  return r;
+}
+
 /** Kantoor-app: alles via één geheime sleutel. Antwoordt als JSONP (werkt ook in Safari). */
 function kantoorApi(p) {
   const sleutel = prop('DASH_SLEUTEL'), k = String(p.k || '');

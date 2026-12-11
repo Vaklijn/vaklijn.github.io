@@ -1078,6 +1078,8 @@ function uurRonde() {
     alleKlanten().filter(function (k) { return String(k.STATUS) === 'wacht op nummer'; })
       .forEach(function (k) { koppelNummer(String(k.KLANT_ID)); });
   } catch (err) { logFout('', 'uurronde', String(err && err.message || err), ''); }
+  // Hartslag: de waakhond bij GitHub ziet zo dat de uurronde echt draait.
+  try { zetProp('HARTSLAG', new Date().toISOString()); } catch (err) { /* niet erg */ }
 }
 
 /**

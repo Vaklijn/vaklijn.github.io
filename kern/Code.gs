@@ -72,9 +72,13 @@ function doGet(e) {
     try { const r = automaatGet(p); if (r) return r; }
     catch (err) { logFout('', 'pagina', String(err && err.message || err), String(err && err.stack || '')); }
   }
-  let versie = 'handmatig', rook = '';
-  try { const pr = PropertiesService.getScriptProperties(); versie = pr.getProperty('CODE_VERSIE') || 'handmatig'; rook = pr.getProperty('ROOK') || ''; } catch (err) { /* geen versie is ook goed */ }
-  return json({ ok: true, dienst: 'ai-telefoniste-kern', versie: versie, rooktest: rook });
+  // Alleen tijden en 'ok'/'fout': geen details naar buiten. De waakhond bij GitHub leest dit elk uur.
+  let versie = 'handmatig', rook = '', ronde = '', updater = '', zelftest = '';
+  try {
+    const pr = PropertiesService.getScriptProperties(); versie = pr.getProperty('CODE_VERSIE') || 'handmatig'; rook = pr.getProperty('ROOK') || '';
+    ronde = pr.getProperty('HARTSLAG') || ''; updater = pr.getProperty('UPDATER_HARTSLAG') || ''; zelftest = pr.getProperty('ZELFTEST') || '';
+  } catch (err) { /* geen versie is ook goed */ }
+  return json({ ok: true, dienst: 'ai-telefoniste-kern', versie: versie, rooktest: rook, ronde: ronde, updater: updater, zelftest: zelftest });
 }
 
 /**
@@ -876,6 +880,7 @@ function updaterNu() {
 }
 
 function updaterCheck(forceer) {
+  try { PropertiesService.getScriptProperties().setProperty('UPDATER_HARTSLAG', new Date().toISOString()); } catch (err) { /* niet erg */ }
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return 'Er loopt al een update.';
   try {
@@ -931,6 +936,21 @@ function updaterCheck(forceer) {
  * Test de web-app van buitenaf, precies zoals Vapi hem aanroept. Geeft '' als alles werkt, anders de reden.
  * Doet een gewone opvraag en een echte tool-aanroep (adrescontrole met een foute postcode: geen mail, geen kosten).
  */
+/**
+ * Elke dag een nep-telefoontje als zelftest (kost niets bij Vapi: alleen ons eigen adres-hulpje).
+ * Mislukt? Dan krijg jij een mail. Na de eerste mail niet elke dag opnieuw: pas weer als het tussendoor goed ging.
+ */
+function zelfTestDag(nu) {
+  const props = PropertiesService.getScriptProperties(), dag = fmt(nu || new Date(), 'yyyy-MM-dd');
+  const fout = rookTest(), vorige = props.getProperty('ZELFTEST') || '';
+  props.setProperty('ZELFTEST', (fout ? 'fout ' : 'ok ') + dag);
+  if (fout && vorige.indexOf('fout') !== 0 && geldigeEmail(BEHEER.BEHEERDER_EMAIL))
+    MailApp.sendEmail(BEHEER.BEHEERDER_EMAIL, '🚨 Zelftest mislukt: de telefoniste werkt misschien niet',
+      ['De dagelijkse zelftest belde het systeem na, maar kreeg geen goed antwoord.', 'Wat er misging: ' + fout, '',
+        'Wat je kunt doen: open de spreadsheet → 📞 Telefoniste → kijk in het tabblad Fouten.', 'Morgen test het systeem zichzelf opnieuw.'].join('\n'));
+  return fout;
+}
+
 function rookTest() {
   const url = 'https://script.google.com/macros/s/' + UPDATE.DEPLOYMENT_ID + '/exec';
   let reden = '';

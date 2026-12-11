@@ -22,6 +22,7 @@ const AUTO = {
   AFKOEL_DAGEN: 30,       // een gestopt nummer gaat pas na zoveel dagen naar een nieuwe klant
   HERINNER_UUR: 48,       // na zoveel uur zonder gesprek: herinnering doorschakelen
   RESPIJT_DAGEN: 7,
+  VAPI_MIN_TEGOED: 5,      // onder dit bedrag (dollar) aan Vapi-tegoed krijg je een mail: daarna nemen de telefonistes niet meer op
   TELNYX_MIN_TEGOED: 10,   // onder dit bedrag (in de munt van je Telnyx-account) krijg je een mail om bij te storten       // zoveel dagen na de betaaldatum zonder betaling -> stoppen (alleen met Stripe)
   MAX_PER_UUR: 15,        // maximaal zoveel aanmeldingen per uur (tegen spam)
   SITE: 'https://vaklijn.com',
@@ -224,6 +225,15 @@ function dashboardGegevens(nu) {
   } catch (err) { /* geen systeeminfo: ook goed */ }
   try { const w = JSON.parse(prop('MAIL_WACHTRIJ') || '[]').length; if (w) d.waarschuwingen.push(w + (w === 1 ? ' melding wacht' : ' meldingen wachten') + ' op een mail (limiet op): gaat vanzelf elk uur opnieuw'); } catch (err) { /* lege rij */ }
   if (d.fouten.length >= 5) d.waarschuwingen.push(d.fouten.length + ' problemen in de laatste 24 uur: kijk bij Systeem');
+  try {
+    const v = JSON.parse(prop('VAPI_TEGOED') || 'null');
+    if (v && isFinite(v.usd)) {
+      d.vapi = { usd: v.usd, autoReload: !!v.autoReload, status: v.status || '', tijd: v.tijd || '' };
+      if (v.status && v.status !== 'active') d.waarschuwingen.push('Je Vapi-account staat op ' + v.status + ': telefonistes nemen niet op. Ga naar dashboard.vapi.ai → Billing');
+      else if (v.usd < AUTO.VAPI_MIN_TEGOED) d.waarschuwingen.push('Vapi-tegoed bijna op ($ ' + Number(v.usd).toFixed(2) + '): stort bij op dashboard.vapi.ai → Billing');
+      else if (!v.autoReload && v.usd < 20) d.waarschuwingen.push('Zet auto-reload aan bij Vapi (dashboard.vapi.ai → Billing), anders stopt alles als het tegoed op is');
+    }
+  } catch (err) { /* tegoed is extra */ }
   try {
     const b = telnyx('get', '/balance'), bd = b.body && b.body.data;
     if (b.code === 200 && bd) {
@@ -585,6 +595,44 @@ function kostenBijhouden(nu) {
     dag = volgende;
   }
   return geteld + ' gesprekken geteld';
+}
+
+/**
+ * Vapi-tegoed VOORDAT het op is. Vapi zet het tegoed in het organisatie-object (subscription.credits).
+ * We bewaren alleen het bedrag, auto-reload aan/uit en de status; de rest (geheimen) raken we niet aan.
+ */
+function vapiTegoedOphalen() {
+  const pak = function (o) { return o && o.subscription && o.subscription.credits != null ? o.subscription : null; };
+  let r = vapi('get', '/org'), sub = null, id = '';
+  if (r.code === 200 && r.body) {
+    const lijst = Array.isArray(r.body) ? r.body : [r.body];
+    for (let i = 0; i < lijst.length && !sub; i++) { sub = pak(lijst[i]); if (!id && lijst[i] && lijst[i].id) id = String(lijst[i].id); }
+  }
+  if (!sub && id) { const r2 = vapi('get', '/org/' + encodeURIComponent(id)); if (r2.code === 200) sub = pak(r2.body); r = r2; }
+  if (!sub) return { fout: 'Vapi ' + r.code };
+  const usd = Number(sub.credits);
+  if (!isFinite(usd)) return { fout: 'onleesbaar' };
+  const ar = sub.autoReloadPlan;
+  return { usd: usd, autoReload: !!(ar && Number(ar.credits) > 0), status: String(sub.status || '') };
+}
+function vapiTegoedCheck() {
+  if (!prop('VAPI_KEY')) return 'geen sleutel';
+  const t = vapiTegoedOphalen(), dag = fmt(new Date(), 'yyyy-MM-dd');
+  if (t.fout) {
+    if (prop('VAPI_TEGOED_FOUT') !== dag) { zetProp('VAPI_TEGOED_FOUT', dag); logFout('', 'vapi-tegoed', 'tegoed niet uit te lezen: ' + t.fout, ''); }
+    return 'onbekend (' + t.fout + ')';
+  }
+  zetProp('VAPI_TEGOED', JSON.stringify({ usd: Math.round(t.usd * 100) / 100, autoReload: t.autoReload, status: t.status, tijd: new Date().toISOString() }));
+  const bevroren = t.status && t.status !== 'active';
+  if (!bevroren && t.usd >= AUTO.VAPI_MIN_TEGOED) return 'ok';
+  const sleutel = 'vapi-tegoed:' + dag;
+  if (prop(sleutel)) return 'al gemaild';
+  zetProp(sleutel, '1');
+  beheerMail(bevroren ? '🚨 Vapi-account staat op ' + t.status + ': telefonistes nemen NIET op' : '🚨 Vapi-tegoed bijna op ($ ' + t.usd.toFixed(2) + ')', [
+    bevroren ? 'Vapi heeft je account geblokkeerd (meestal een mislukte betaling).' : 'Is het tegoed op, dan neemt geen enkele telefoniste meer op. Ook de demo op de site werkt dan niet.',
+    'Zo los je het op (2 minuten):', '1. Ga naar dashboard.vapi.ai en log in', '2. Billing → tegoed toevoegen (bijvoorbeeld $ 20)',
+    t.autoReload ? '3. Auto-reload staat al aan: kijk of je betaalkaart nog werkt.' : '3. Zet auto-reload aan, dan gebeurt dit nooit meer.']);
+  return 'gemaild';
 }
 
 /** Telnyx-tegoed op = alle nummers dood. Elk uur kijken; te laag -> 1 mail per dag. */
@@ -1167,6 +1215,7 @@ function uurRonde() {
   try { telnyxUitgaandRegelen(); } catch (err) { logFout('', 'telnyx-uitgaand', String(err && err.message || err), ''); }
   try { publiekeSleutelsAfschermen(); } catch (err) { logFout('', 'sleutel-afschermen', String(err && err.message || err), ''); }
   try { demoOpnameUit(); } catch (err) { logFout('', 'demo-opname', String(err && err.message || err), ''); }
+  try { vapiTegoedCheck(); } catch (err) { logFout('', 'vapi-tegoed', String(err && err.message || err), ''); }
   try { telnyxTegoedCheck(); } catch (err) { logFout('', 'telnyx-tegoed', String(err && err.message || err), ''); }
   try { dashboardKlaarzetten(); } catch (err) { logFout('', 'dashboard', String(err && err.message || err), ''); }
   try {

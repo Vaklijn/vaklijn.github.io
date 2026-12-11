@@ -31,6 +31,23 @@ const DAGAFK = { ma: 1, di: 2, wo: 3, do: 4, vr: 5, za: 6, zo: 7 };
 
 const TERUGBEL_ZIN = 'Zeg tegen de beller dat de gegevens zijn genoteerd en dat {{NAAM}} zo snel mogelijk, uiterlijk de volgende werkdag, terugbelt om de afspraak te bevestigen. Beloof geen tijd.';
 
+/** Laatste dag dat de vakman weg is (vakantie), of '' als hij er gewoon is. */
+function afwezigTot(klant) {
+  const t = String((klant && klant.AFWEZIG_TOT) || '');
+  return /^\d{4}-\d{2}-\d{2}$/.test(t) && t >= fmt(new Date(), 'yyyy-MM-dd') ? t : '';
+}
+/** "maandag 5 januari" */
+function dagWoorden(dagStr) {
+  const d = parseLokaal(dagStr, '12:00');
+  return DAGNAMEN[Number(fmt(d, 'u'))] + ' ' + Number(fmt(d, 'd')) + ' ' + MAANDEN[Number(fmt(d, 'M')) - 1];
+}
+/** Instructie voor de AI als er wordt teruggebeld. Op vakantie: eerlijk zeggen tot wanneer. */
+function terugbelZin(klant) {
+  const naam = klant ? klant.KLANT_NAAM : 'het bedrijf', weg = afwezigTot(klant);
+  if (weg) return 'Zeg tegen de beller dat de gegevens zijn genoteerd, dat ' + naam + ' afwezig is tot en met ' + dagWoorden(weg) + ' en daarna zo snel mogelijk terugbelt. Beloof geen tijd.';
+  return TERUGBEL_ZIN.replace('{{NAAM}}', naam);
+}
+
 // ===================== INGANG =====================
 function doPost(e) {
   let klantId = '';
@@ -140,7 +157,7 @@ function zoekTijden(klant, args) {
   const tijden = vrijeTijden(klant, cal, vanaf, dagdeel, BEHEER.MAX_VOORSTELLEN);
   if (!tijden.length) {
     return 'Er zijn de komende ' + BEHEER.DAGEN_VOORUIT + ' dagen geen vrije tijden' + (dagdeel ? ' in de ' + dagdeel : '') +
-      '. ' + TERUGBEL_ZIN.replace('{{NAAM}}', klant.KLANT_NAAM);
+      '. ' + terugbelZin(klant);
   }
   return 'Vrije tijden (noem er maximaal twee tegelijk, gebruik bij maak_afspraak exact de waarde achter "start="): ' +
     tijden.map(function (t) { return uitspreken(t, true) + ' (start=' + fmt(t, "yyyy-MM-dd'T'HH:mm") + ')'; }).join('; ') + '. ' +
@@ -185,7 +202,7 @@ function maakAfspraak(klant, args, msg) {
       const alt = vrijeTijden(klant, cal, fmt(start, 'yyyy-MM-dd'), '', 2);
       return 'Dat tijdstip kan niet (' + reden + '). ' + (alt.length
         ? 'Stel voor: ' + alt.map(function (t) { return uitspreken(t, true) + ' (start=' + fmt(t, "yyyy-MM-dd'T'HH:mm") + ')'; }).join(' of ') + '.'
-        : TERUGBEL_ZIN.replace('{{NAAM}}', klant.KLANT_NAAM));
+        : terugbelZin(klant));
     }
     let ev;
     try {
@@ -251,13 +268,16 @@ function afspraakIsEcht(klant, afspraak, callId) {
 
 function afsluitZin(klant, afspraak, wens) {
   // De beller wilde een vaste tijd, maar die staat niet in de agenda: eerlijk zeggen, zodat hij niet denkt dat het vaststaat.
-  if (wens) return 'Een vaste tijd kan ik zelf niet vastleggen. Uw voorkeur is doorgegeven en ' + klant.KLANT_NAAM_KORT + ' belt u zo snel mogelijk terug, uiterlijk de volgende werkdag, om een tijd af te spreken.';
+  const weg = afwezigTot(klant);
+  const terug = weg ? klant.KLANT_NAAM_KORT + ' is afwezig tot en met ' + dagWoorden(weg) + ' en belt u daarna zo snel mogelijk terug'
+    : klant.KLANT_NAAM_KORT + ' belt u zo snel mogelijk terug, uiterlijk de volgende werkdag';
+  if (wens) return 'Een vaste tijd kan ik zelf niet vastleggen. Uw voorkeur is doorgegeven. ' + terug + ', om een tijd af te spreken.';
   const a = String(afspraak || '').trim();
   const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(a);
   const d = m ? parseLokaal(m[1], m[2]) : null;
   if (d) return 'Uw afspraak staat op ' + uitspreken(d) + '.';
   if (a && /\d/.test(a)) return 'Uw afspraak staat op ' + schoon(a, 80) + '.';
-  return klant.KLANT_NAAM_KORT + ' belt u zo snel mogelijk terug, uiterlijk de volgende werkdag.';
+  return terug + '.';
 }
 
 /**
@@ -400,12 +420,14 @@ function vrijeTijden(klant, cal, vanafDatum, dagdeel, max) {
   const duurMs = klant.AFSPRAAK_DUUR_MIN * 60000;
   const vandaag = fmt(nu, 'yyyy-MM-dd');
   let dag = vanafDatum && vanafDatum > vandaag ? vanafDatum : vandaag;
+  const weg = afwezigTot(klant);
+  if (weg && dag <= weg) dag = volgendeDag(weg);
   const uit = [];
   for (let i = 0; i <= BEHEER.DAGEN_VOORUIT && uit.length < max; i++) {
     const ankers = openingVoorDag(klant, dag);
     // Eén agenda-opvraag per dag (snel genoeg voor de tool-timeout van Vapi), daarna in geheugen vergelijken.
     const bezet = ankers.length ? cal.getEvents(parseLokaal(dag, '00:00'), parseLokaal(volgendeDag(dag), '00:00'))
-      .filter(function (ev) { return !ev.isAllDayEvent(); })
+      .filter(blokkeert)
       .map(function (ev) { return [ev.getStartTime().getTime(), ev.getEndTime().getTime()]; }) : [];
     ankers.forEach(function (blok) {
       let s = parseLokaal(dag, blok.van);
@@ -431,17 +453,49 @@ function slotOngeldig(klant, cal, start, eind) {
     const v = parseLokaal(dag, b.van), t = parseLokaal(dag, b.tot);
     return v && t && start >= v && eind <= t;
   });
+  if (feestdag(dag)) return 'een feestdag (' + feestdag(dag) + ')';
+  if (afwezigTot(klant) && dag <= afwezigTot(klant)) return 'tijdens de vakantie van ' + klant.KLANT_NAAM_KORT;
   if (!binnen) return 'buiten de werktijden';
   if (!agendaVrij(cal, start, eind)) return 'al bezet';
   return '';
 }
 
 function agendaVrij(cal, s, e) {
-  return cal.getEvents(s, e).filter(function (ev) { return !ev.isAllDayEvent(); }).length === 0;
+  return cal.getEvents(s, e).filter(blokkeert).length === 0;
 }
 
 /** WERKTIJDEN zoals "ma-vr 07:30-12:00,12:30-17:00; za 09:00-13:00" */
+/**
+ * Telt een agenda-item als "bezet"? Gewone afspraken altijd. Hele-dag-items (vakantie, cursus, ziek) ook:
+ * die blokkeren de hele dag. Alleen verjaardagen en andere herinneringen tellen niet.
+ */
+function blokkeert(ev) {
+  if (!ev.isAllDayEvent()) return true;
+  return !/verjaardag|jarig|birthday|herinnering|reminder/i.test(String(ev.getTitle ? ev.getTitle() : ''));
+}
+
+/** Nederlandse feestdagen waarop vakmensen meestal vrij zijn. Geeft de naam, of '' op een gewone dag. */
+function feestdag(dagStr) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dagStr || ''));
+  if (!m) return '';
+  const j = Number(m[1]), md = m[2] + '-' + m[3];
+  const vast = { '01-01': 'Nieuwjaarsdag', '12-25': 'Eerste Kerstdag', '12-26': 'Tweede Kerstdag' };
+  if (vast[md]) return vast[md];
+  // Koningsdag: 27 april, of 26 april als 27 april op zondag valt.
+  const kd = new Date(Date.UTC(j, 3, 27)).getUTCDay() === 0 ? '04-26' : '04-27';
+  if (md === kd) return 'Koningsdag';
+  if (md === '05-05' && j % 5 === 0) return 'Bevrijdingsdag';
+  // Pasen (Gregoriaanse rekenregel), daarna Hemelvaart en Pinksteren.
+  const a = j % 19, b = Math.floor(j / 100), c = j % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, mm = Math.floor((a + 11 * h + 22 * l) / 451);
+  const pMaand = Math.floor((h + l - 7 * mm + 114) / 31), pDag = ((h + l - 7 * mm + 114) % 31) + 1;
+  const pasen = Date.UTC(j, pMaand - 1, pDag), dit = Date.UTC(j, Number(m[2]) - 1, Number(m[3]));
+  const na = Math.round((dit - pasen) / 86400000);
+  return { 0: 'Eerste Paasdag', 1: 'Tweede Paasdag', 39: 'Hemelvaartsdag', 49: 'Eerste Pinksterdag', 50: 'Tweede Pinksterdag' }[na] || '';
+}
+
 function openingVoorDag(klant, dagStr) {
+  if (feestdag(dagStr)) return [];
   const wd = Number(fmt(parseLokaal(dagStr, '12:00'), 'u'));
   const uit = [];
   String(klant.WERKTIJDEN || '').split(';').forEach(function (deel) {
@@ -481,7 +535,7 @@ function zoekAfspraak(klantId, callId, start) {
 
 // ===================== VANGNETTEN =====================
 function veiligTerugbellen(klant) {
-  return TERUGBEL_ZIN.replace('{{NAAM}}', klant ? klant.KLANT_NAAM : 'het bedrijf');
+  return terugbelZin(klant);
 }
 
 /** Agenda faalt -> melding gaat alsnog per mail naar de klant, beller krijgt terugbelbelofte. */
@@ -623,6 +677,7 @@ function laadKlant(klantId) {
       AFSPRAAK_DUUR_MIN: Math.max(15, Math.min(480, Number(r.AFSPRAAK_DUUR_MIN) || 60)),
       ACTIEF: isWaar(r.ACTIEF),
       NUMMER: String(r.NUMMER || '').replace(/^'/, '').trim(),
+      AFWEZIG_TOT: r.AFWEZIG_TOT instanceof Date ? fmt(r.AFWEZIG_TOT, 'yyyy-MM-dd') : (/^\d{4}-\d{2}-\d{2}$/.test(String(r.AFWEZIG_TOT || '').trim()) ? String(r.AFWEZIG_TOT).trim() : ''),
     };
     c.put('klant:' + klantId, JSON.stringify(k), 300);
     return k;

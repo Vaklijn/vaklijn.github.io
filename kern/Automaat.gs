@@ -31,7 +31,7 @@ const AUTO = {
 };
 const KOP_NUMMERS = ['Nummer', 'Vapi ID', 'Status', 'Klant', 'Sinds'];
 const TAB_NUMMERS = 'Nummers';
-const EXTRA_KOLOMMEN = ['PLAATS', 'VOORRIJKOSTEN', 'WIJZIG_SLEUTEL', 'TELEFOON', 'NUMMER', 'VAPI_PHONE_ID', 'STATUS', 'AANGEMELD', 'EERSTE_GESPREK', 'STRIPE_KLANT', 'STRIPE_ABO', 'BRON', 'GESTOPT'];
+const EXTRA_KOLOMMEN = ['PLAATS', 'VOORRIJKOSTEN', 'WIJZIG_SLEUTEL', 'TELEFOON', 'NUMMER', 'VAPI_PHONE_ID', 'STATUS', 'AANGEMELD', 'EERSTE_GESPREK', 'STRIPE_KLANT', 'STRIPE_ABO', 'BRON', 'GESTOPT', 'AFWEZIG_TOT'];
 
 function prop(k) { return PropertiesService.getScriptProperties().getProperty(k) || ''; }
 function zetProp(k, v) { PropertiesService.getScriptProperties().setProperty(k, String(v)); }
@@ -136,6 +136,14 @@ function kantoorDoe(wat, d) {
     return { ok: true, melding: r.nummer ? 'Klant staat erin! Nummer: ' + mooiNummer(r.nummer) + '. Hij krijgt de uitleg per mail.'
       : 'Klant staat erin! Er is nog geen vrij nummer: koop er een bij Telnyx, de rest gaat vanzelf.' };
   }
+  if (wat === 'afwezig') { if (!bestaat()) return { ok: false, fout: 'Klant niet gevonden' };
+    const tot = String(d.tot || '').trim();
+    if (tot && !/^\d{4}-\d{2}-\d{2}$/.test(tot)) return { ok: false, fout: 'Kies een datum.' };
+    const vandaag = fmt(new Date(), 'yyyy-MM-dd');
+    if (tot && tot < vandaag) return { ok: false, fout: 'Die datum is al voorbij.' };
+    if (tot && tot > fmt(new Date(Date.now() + 120 * 86400000), 'yyyy-MM-dd')) return { ok: false, fout: 'Maximaal 4 maanden vooruit.' };
+    zetKolom(id, 'AFWEZIG_TOT', tot);
+    return { ok: true, melding: tot ? 'Afwezig gezet. De telefoniste zegt dat hij er tot en met ' + dagWoorden(tot) + ' niet is.' : 'Afwezig weggehaald: alles weer normaal.' }; }
   if (wat === 'keuzes') return { ok: true, vakken: VAK_NAMEN, werktijden: WERKTIJD_KEUZES, prijs: AUTO.PRIJS };
   return { ok: false, fout: 'Onbekende actie' };
 }
@@ -167,7 +175,7 @@ function dashboardGegevens(nu) {
     const status = String(k.STATUS || (String(k.ACTIEF) === 'ja' ? 'actief' : 'pauze'));
     const tot = datumTekst(k.BETAALD_TOT);
     const dagen = tot ? Math.round((parseLokaal(tot, '12:00') - parseLokaal(vandaag, '12:00')) / 86400000) : null;
-    d.klanten.push({ id: id, actief: String(k.ACTIEF) === 'ja', email: String(k.NOTIFICATIE_DOEL || ''), telefoon: String(k.TELEFOON || '').replace(/^'/, ''), plaats: String(k.PLAATS || ''), vak: String(k.VAK || ''), prijs: Number(k.PRIJS) || 0, naam: namen[id], status: status, nummer: k.NUMMER ? mooiNummer(String(k.NUMMER).replace(/^'/, '')) : '', tot: tot, dagen: status === 'gestopt' ? null : dagen, gesprekken: perKlant[id] || 0 });
+    d.klanten.push({ id: id, actief: String(k.ACTIEF) === 'ja', email: String(k.NOTIFICATIE_DOEL || ''), telefoon: String(k.TELEFOON || '').replace(/^'/, ''), plaats: String(k.PLAATS || ''), vak: String(k.VAK || ''), prijs: Number(k.PRIJS) || 0, naam: namen[id], status: status, nummer: k.NUMMER ? mooiNummer(String(k.NUMMER).replace(/^'/, '')) : '', tot: tot, dagen: status === 'gestopt' ? null : dagen, gesprekken: perKlant[id] || 0, afwezig: (function () { const a = datumTekst(k.AFWEZIG_TOT); return a && a >= vandaag ? a : ''; })() });
     if (status === 'wacht op nummer') d.waarschuwingen.push(namen[id] + ' wacht op een nummer: koop er een bij Telnyx');
     if (status !== 'gestopt' && dagen != null && dagen < 0) d.waarschuwingen.push(namen[id] + ' moet nog betalen: stuur een Tikkie');
   });

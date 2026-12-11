@@ -164,6 +164,11 @@ nav.onder .plus svg { width: 24px; height: 24px; }
 .slot { text-align: center; padding: 60px 10px; }
 .slot h1 { font: 600 28px var(--kop); margin: 10px 0; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  .tegoed { display: grid; gap: 8px; margin: 14px 0 6px; }
+  .tegoed label { font-weight: 600; }
+  .tegoed input[type=text] { font: inherit; font-size: 16px; padding: 12px; border-radius: 10px; border: 1px solid var(--lijn, #ccc); background: var(--vlak); color: inherit; }
+  .tegoed .vinkje { font-weight: 400; display: flex; align-items: center; justify-content: flex-start; text-align: left; gap: 10px; }
+  .tegoed .vinkje input { width: 22px; height: 22px; flex: none; margin: 0; }
 </style>
 </head>
 <body>
@@ -436,7 +441,7 @@ nav.onder .plus svg { width: 24px; height: 24px; }
 
   function tekenSysteem() {
     var d = data, s = $('systeem'); s.textContent = '';
-    (d.vapi ? [['Vapi-tegoed', '$ ' + Number(d.vapi.usd).toFixed(2) + (d.vapi.autoReload ? ' · auto-reload aan ✅' : ' · auto-reload UIT ⚠️')]] : []).concat([['Telnyx-tegoed', d.telnyx],['Mails die je vandaag nog kunt sturen', String(d.mailOver)], ['Klanten in totaal', String(d.klanten.length)],
+    (d.vapi ? [[d.vapi.geschat ? 'Vapi-tegoed (geschat)' : 'Vapi-tegoed', (d.vapi.geschat ? '± ' : '') + '$ ' + Math.max(0, Number(d.vapi.usd)).toFixed(2) + (d.vapi.autoReload ? ' · auto-reload aan ✅' : ' · auto-reload UIT ⚠️')]] : []).concat([['Telnyx-tegoed', d.telnyx],['Mails die je vandaag nog kunt sturen', String(d.mailOver)], ['Klanten in totaal', String(d.klanten.length)],
       ['Code-versie', d.versie || '-']]).concat(d.kosten ? [
       ['Vapi-kosten ' + d.kosten.maand + ' (t/m gisteren)', '$ ' + Number(d.kosten.totaal).toFixed(2) + (d.kosten.demo ? ' · waarvan demo $ ' + Number(d.kosten.demo).toFixed(2) : '')]] : []).concat(d.systeem ? [
       ['Zelftest', !d.systeem.zelftest ? 'nog niet gedraaid' : /^ok/.test(d.systeem.zelftest) ? '✅ goed (' + d.systeem.zelftest.slice(3) + ')' : '❌ mislukt (' + d.systeem.zelftest.slice(5) + ')'],
@@ -444,6 +449,25 @@ nav.onder .plus svg { width: 24px; height: 24px; }
       ['Laatste update-check', d.systeem.updater === null ? 'nog niet' : d.systeem.updater + ' min geleden']] : []).forEach(function (r) {
       var e = el('div', 'r'); e.appendChild(el('span', '', r[0])); e.appendChild(el('b', '', r[1])); s.appendChild(e);
     });
+    // Vapi laat ons het tegoed niet zien: jij vult het in, het systeem trekt de gesprekskosten eraf.
+    var tf = el('form', 'tegoed'); tf.setAttribute('novalidate', '');
+    var tl = el('label', '', 'Vapi-tegoed invullen (staat op dashboard.vapi.ai → Billing)'); tl.setAttribute('for', 'tegoed-usd');
+    var ti = el('input'); ti.id = 'tegoed-usd'; ti.type = 'text'; ti.inputMode = 'decimal'; ti.placeholder = 'bijv. 20,00'; ti.autocomplete = 'off';
+    var tcw = el('label', 'vinkje'); var tc = el('input'); tc.type = 'checkbox'; tc.checked = !!(d.vapi && d.vapi.autoReload); tcw.appendChild(tc); tcw.appendChild(document.createTextNode(' Auto-reload staat aan bij Vapi'));
+    var tb = el('button', 'knop hoofd breed', 'Tegoed opslaan'); tb.type = 'submit';
+    [tl, ti, tcw, tb].forEach(function (x) { tf.appendChild(x); });
+    tf.onsubmit = function (e) {
+      e.preventDefault();
+      var v = ti.value.trim(); if (!/^\d+([.,]\d{1,2})?$/.test(v)) return toast('Vul een bedrag in, bijvoorbeeld 20,00', true);
+      tb.disabled = true; tb.textContent = 'Bezig…';
+      vraag('tegoed', { usd: v.replace(',', '.'), autoReload: tc.checked }, function (r) {
+        tb.disabled = false; tb.textContent = 'Tegoed opslaan';
+        if (!r) return toast('Geen verbinding. Probeer het opnieuw.', true);
+        if (!r.ok) return toast(r.fout || 'Dat lukte niet', true);
+        ti.value = ''; toast(r.melding || 'Opgeslagen'); laad(true);
+      });
+    };
+    s.appendChild(tf);
     var e2 = el('div', 'r'); e2.appendChild(el('span', '', d.vapi ? 'Bijstorten of auto-reload' : 'Vapi-tegoed')); var a = el('a', '', 'Open Vapi Billing'); a.href = 'https://dashboard.vapi.ai'; a.target = '_blank'; a.rel = 'noopener'; e2.appendChild(a); s.appendChild(e2);
     var f = $('fouten'); f.textContent = '';
     if (!d.fouten.length) { var l = el('div', 'leeg'); l.appendChild(el('b', '', 'Geen problemen 🎉')); l.appendChild(document.createTextNode('Alles liep de afgelopen 24 uur goed.')); f.appendChild(l); }

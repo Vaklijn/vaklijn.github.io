@@ -330,7 +330,7 @@ nav.onder .plus svg { width: 24px; height: 24px; }
         $('bijgewerkt').textContent = data ? 'Geen verbinding · je ziet de stand van ' + data.nu + '. Tik rechtsboven om te verversen.' : 'Geen verbinding. Tik rechtsboven om opnieuw te proberen.';
         return;
       }
-      if (!r.ok) { if (r.fout === 'geen toegang') { try { localStorage.removeItem('vaklijn-k'); } catch (e) {} geenToegang(); } else toast(r.fout || 'Er ging iets mis', true); return; }
+      if (!r.ok) { if (r.fout === 'geen toegang') { try { localStorage.removeItem('vaklijn-k'); localStorage.removeItem('vaklijn-data'); } catch (e) {} geenToegang(); } else toast(r.fout || 'Er ging iets mis', true); return; }
       data = r.data; laatsteLaad = Date.now();
       try { localStorage.setItem('vaklijn-data', JSON.stringify(data)); } catch (e) { /* geen opslag: ook goed */ }
       teken();

@@ -73,12 +73,12 @@ function doGet(e) {
     catch (err) { logFout('', 'pagina', String(err && err.message || err), String(err && err.stack || '')); }
   }
   // Alleen tijden en 'ok'/'fout': geen details naar buiten. De waakhond bij GitHub leest dit elk uur.
-  let versie = 'handmatig', rook = '', ronde = '', updater = '', zelftest = '';
+  let versie = 'handmatig', rook = '', ronde = '', updater = '', zelftest = '', tegoed = '';
   try {
     const pr = PropertiesService.getScriptProperties(); versie = pr.getProperty('CODE_VERSIE') || 'handmatig'; rook = pr.getProperty('ROOK') || '';
-    ronde = pr.getProperty('HARTSLAG') || ''; updater = pr.getProperty('UPDATER_HARTSLAG') || ''; zelftest = pr.getProperty('ZELFTEST') || '';
+    ronde = pr.getProperty('HARTSLAG') || ''; updater = pr.getProperty('UPDATER_HARTSLAG') || ''; zelftest = pr.getProperty('ZELFTEST') || ''; tegoed = pr.getProperty('VAPI_TEGOED_STAAT') || '';
   } catch (err) { /* geen versie is ook goed */ }
-  return json({ ok: true, dienst: 'ai-telefoniste-kern', versie: versie, rooktest: rook, ronde: ronde, updater: updater, zelftest: zelftest });
+  return json({ ok: true, dienst: 'ai-telefoniste-kern', versie: versie, rooktest: rook, ronde: ronde, updater: updater, zelftest: zelftest, tegoed: tegoed });
 }
 
 /**
@@ -882,6 +882,8 @@ function updaterNu() {
 
 function updaterCheck(forceer) {
   try { PropertiesService.getScriptProperties().setProperty('UPDATER_HARTSLAG', new Date().toISOString()); } catch (err) { /* niet erg */ }
+  // Nieuwe tegoed-check nog nooit gedraaid? Dan meteen (niet wachten op de uurronde). Daarna doet de uurronde het.
+  try { if (!PropertiesService.getScriptProperties().getProperty('VAPI_TEGOED_STAAT') && typeof vapiTegoedCheck === 'function') vapiTegoedCheck(); } catch (err) { /* uurronde probeert het opnieuw */ }
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return 'Er loopt al een update.';
   try {

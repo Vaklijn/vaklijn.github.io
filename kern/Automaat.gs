@@ -602,14 +602,24 @@ function kostenBijhouden(nu) {
  * We bewaren alleen het bedrag, auto-reload aan/uit en de status; de rest (geheimen) raken we niet aan.
  */
 function vapiTegoedOphalen() {
-  const pak = function (o) { return o && o.subscription && o.subscription.credits != null ? o.subscription : null; };
-  let r = vapi('get', '/org'), sub = null, id = '';
-  if (r.code === 200 && r.body) {
+  const pak = function (o) {
+    if (!o) return null;
+    if (o.subscription && o.subscription.credits != null) return o.subscription;
+    return o.credits != null && o.status ? o : null; // /subscription geeft het abonnement zelf
+  };
+  const codes = [];
+  let sub = null, id = '';
+  const probeer = function (pad) {
+    const r = vapi('get', pad); codes.push(pad.replace(/\/[0-9a-f-]{20,}$/, '/id') + ':' + r.code);
+    if (r.code !== 200 || !r.body) return;
     const lijst = Array.isArray(r.body) ? r.body : [r.body];
-    for (let i = 0; i < lijst.length && !sub; i++) { sub = pak(lijst[i]); if (!id && lijst[i] && lijst[i].id) id = String(lijst[i].id); }
-  }
-  if (!sub && id) { const r2 = vapi('get', '/org/' + encodeURIComponent(id)); if (r2.code === 200) sub = pak(r2.body); r = r2; }
-  if (!sub) return { fout: 'Vapi ' + r.code };
+    for (let i = 0; i < lijst.length && !sub; i++) { sub = pak(lijst[i]); if (!id && lijst[i] && lijst[i].orgId) id = String(lijst[i].orgId); if (!id && pad === '/org' && lijst[i] && lijst[i].id) id = String(lijst[i].id); }
+  };
+  probeer('/org');
+  if (!sub && !id) probeer('/call?limit=1'); // elk gesprek kent het organisatie-nummer
+  if (!sub && id) probeer('/org/' + encodeURIComponent(id));
+  if (!sub) probeer('/subscription');
+  if (!sub) return { fout: codes.join(' ') };
   const usd = Number(sub.credits);
   if (!isFinite(usd)) return { fout: 'onleesbaar' };
   const ar = sub.autoReloadPlan;
@@ -618,6 +628,8 @@ function vapiTegoedOphalen() {
 function vapiTegoedCheck() {
   if (!prop('VAPI_KEY')) return 'geen sleutel';
   const t = vapiTegoedOphalen(), dag = fmt(new Date(), 'yyyy-MM-dd');
+  // Alleen 'gelezen' of de foutcodes (geen bedragen): zo is van buitenaf te zien of het uitlezen werkt.
+  zetProp('VAPI_TEGOED_STAAT', (t.fout ? 'fout ' + t.fout : 'gelezen') + ' ' + new Date().toISOString().slice(0, 16));
   if (t.fout) {
     if (prop('VAPI_TEGOED_FOUT') !== dag) { zetProp('VAPI_TEGOED_FOUT', dag); logFout('', 'vapi-tegoed', 'tegoed niet uit te lezen: ' + t.fout, ''); }
     return 'onbekend (' + t.fout + ')';

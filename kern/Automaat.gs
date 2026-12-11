@@ -460,15 +460,20 @@ function publiekeSleutelsAfschermen() {
 
 /** Privacy: op de site beloven we dat er geen geluidsopnames worden bewaard. Ook de demo-telefoniste moet dus niet opnemen. */
 function demoOpnameUit() {
-  if (prop('DEMO_OPNAME_UIT') === AUTO.DEMO_ASSISTENT) return 'niets te doen';
+  // v2: ook een tijdslimiet. Een demo hoeft niet langer dan 5 minuten; zegt een bezoeker 20 seconden niks, dan hangt ze op.
+  const KLAAR = AUTO.DEMO_ASSISTENT + ':v2';
+  if (prop('DEMO_OPNAME_UIT') === KLAAR) return 'niets te doen';
   const r = vapi('get', '/assistant/' + AUTO.DEMO_ASSISTENT);
   if (r.code !== 200 || !r.body) return 'ophalen mislukt (' + r.code + ')';
-  const plan = r.body.artifactPlan || {};
-  if (plan.recordingEnabled !== false || plan.videoRecordingEnabled) {
-    const p = vapi('patch', '/assistant/' + AUTO.DEMO_ASSISTENT, { artifactPlan: Object.assign({}, plan, { recordingEnabled: false, videoRecordingEnabled: false }) });
+  const plan = r.body.artifactPlan || {}, wijzig = {};
+  if (plan.recordingEnabled !== false || plan.videoRecordingEnabled) wijzig.artifactPlan = Object.assign({}, plan, { recordingEnabled: false, videoRecordingEnabled: false });
+  if (!(Number(r.body.maxDurationSeconds) > 0 && Number(r.body.maxDurationSeconds) <= 300)) wijzig.maxDurationSeconds = 300;
+  if (!(Number(r.body.silenceTimeoutSeconds) >= 10 && Number(r.body.silenceTimeoutSeconds) <= 20)) wijzig.silenceTimeoutSeconds = 20;
+  if (Object.keys(wijzig).length) {
+    const p = vapi('patch', '/assistant/' + AUTO.DEMO_ASSISTENT, wijzig);
     if (p.code >= 300) { logFout('', 'demo-opname', 'Vapi ' + p.code, JSON.stringify(p.body).slice(0, 500)); return 'mislukt'; }
   }
-  zetProp('DEMO_OPNAME_UIT', AUTO.DEMO_ASSISTENT);
+  zetProp('DEMO_OPNAME_UIT', KLAAR);
   return 'klaar';
 }
 

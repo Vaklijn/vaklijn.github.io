@@ -437,7 +437,10 @@ nav.onder .plus svg { width: 24px; height: 24px; }
   function tekenSysteem() {
     var d = data, s = $('systeem'); s.textContent = '';
     [['Telnyx-tegoed', d.telnyx], ['Mails die je vandaag nog kunt sturen', String(d.mailOver)], ['Klanten in totaal', String(d.klanten.length)],
-      ['Code-versie', d.versie || '-']].forEach(function (r) {
+      ['Code-versie', d.versie || '-']].concat(d.systeem ? [
+      ['Zelftest', !d.systeem.zelftest ? 'nog niet gedraaid' : /^ok/.test(d.systeem.zelftest) ? '✅ goed (' + d.systeem.zelftest.slice(3) + ')' : '❌ mislukt (' + d.systeem.zelftest.slice(5) + ')'],
+      ['Laatste uurronde', d.systeem.ronde === null ? 'nog niet' : d.systeem.ronde + ' min geleden'],
+      ['Laatste update-check', d.systeem.updater === null ? 'nog niet' : d.systeem.updater + ' min geleden']] : []).forEach(function (r) {
       var e = el('div', 'r'); e.appendChild(el('span', '', r[0])); e.appendChild(el('b', '', r[1])); s.appendChild(e);
     });
     var e2 = el('div', 'r'); e2.appendChild(el('span', '', 'Vapi-tegoed')); var a = el('a', '', 'Bekijk op Vapi'); a.href = 'https://dashboard.vapi.ai'; a.target = '_blank'; a.rel = 'noopener'; e2.appendChild(a); s.appendChild(e2);

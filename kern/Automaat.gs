@@ -70,76 +70,79 @@ function automaatGet(p) {
     return ContentService.createTextOutput(cb ? cb + '(' + JSON.stringify(r) + ');' : JSON.stringify(r))
       .setMimeType(cb ? ContentService.MimeType.JAVASCRIPT : ContentService.MimeType.JSON);
   }
-  if (p.actie === 'dashboard') return dashboardPagina(String(p.k || ''));
+  if (p.actie === 'kantoor') return kantoorApi(p);
+  if (p.actie === 'dashboard') return pagina({ ok: false, titel: 'Je dashboard is verhuisd', tekst: ['Open de nieuwste mail "Je Vaklijn-kantoor staat klaar" en gebruik die link.'] });
   return null;
 }
 
+/**
+ * Simpele tekstpagina (bijvoorbeeld als de bevestig-link zonder de website wordt geopend).
+ * Bewust GEEN HtmlService: een HTML-pagina van deze web-app geeft bezoekers via google.script.run
+ * toegang tot alle functies van het script. Met platte tekst kan dat niet.
+ */
 function pagina(r) {
-  const e = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
-  const html = '<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-    '<title>Vaklijn</title></head><body style="margin:0;background:#f4f6f9;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18212c">' +
-    '<div style="max-width:480px;margin:48px auto;padding:0 16px"><div style="background:#fff;border:1px solid #e3e8ee;border-radius:16px;overflow:hidden">' +
-    '<div style="height:6px;background:' + (r.ok ? '#1b355f' : '#b26a00') + '"></div><div style="padding:28px 24px">' +
-    '<div style="font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#c0742f">Vaklijn</div>' +
-    '<h1 style="font-size:26px;margin:8px 0 12px">' + e(r.titel) + '</h1>' +
-    (r.tekst || []).map(function (t) { return '<p style="font-size:16px;line-height:1.55;color:#3d4753;margin:0 0 12px">' + e(t) + '</p>'; }).join('') +
-    '</div></div><p style="text-align:center;font-size:13px;color:#97a1ad">Vragen? ' + AUTO.CONTACT + '</p></div></body></html>';
-  return HtmlService.createHtmlOutput(html).setTitle('Vaklijn').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  const regels = ['VAKLIJN', '', String(r.titel || '')].concat(r.tekst || []).concat(['', 'Vragen? ' + AUTO.CONTACT]);
+  return ContentService.createTextOutput(regels.join('\n')).setMimeType(ContentService.MimeType.TEXT);
 }
 
 // ===================== DASHBOARD (voor op je telefoon) =====================
-/** Geheime link voor het dashboard. Wordt 1 keer vanzelf gemaakt en naar jou gemaild. */
-function dashboardLink() { return WEBAPP_URL + '?actie=dashboard&k=' + prop('DASH_SLEUTEL'); }
+/** Geheime link voor je kantoor-app op vaklijn.com. De sleutel staat achter # en gaat dus nooit naar GitHub. */
+function dashboardLink() { return AUTO.SITE + '/kantoor.html#k=' + prop('DASH_SLEUTEL'); }
 function dashboardKlaarzetten() {
-  if (prop('DASH_SLEUTEL')) return 'al klaar';
-  zetProp('DASH_SLEUTEL', Utilities.getUuid().replace(/-/g, ''));
-  beheerMail('📱 Je Vaklijn-dashboard staat klaar', ['Open deze link op je telefoon:', dashboardLink(),
-    'Zet hem op je beginscherm: open de link in Safari → deelknop (vierkantje met pijl) → "Zet op beginscherm".',
-    'Deel deze link met niemand: wie hem heeft, ziet de meldingen van je klanten.']);
+  if (!prop('DASH_SLEUTEL')) zetProp('DASH_SLEUTEL', Utilities.getUuid().replace(/-/g, ''));
+  if (prop('DASH_MAIL') === '2') return 'al klaar';
+  zetProp('DASH_MAIL', '2');
+  beheerMail('📱 Je Vaklijn-kantoor staat klaar', ['Dit is je eigen kantoor-app. Open deze link op je iPhone in Safari:', dashboardLink(),
+    'Zet hem op je beginscherm: deelknop (vierkantje met pijl) → "Zet op beginscherm". Dan staat Vaklijn als app tussen je apps.',
+    'Deel deze link met niemand: wie hem heeft, kan je klanten zien en aanpassen.']);
   return 'gemaild';
 }
 
-function dashboardPagina(k) {
-  const sleutel = prop('DASH_SLEUTEL');
-  if (!sleutel || k.length < 16 || k !== sleutel) return pagina({ ok: false, titel: 'Geen toegang', tekst: ['Deze link klopt niet. Gebruik de link uit je mail "Je Vaklijn-dashboard staat klaar".'] });
-  const d = dashboardGegevens(new Date());
-  const e = function (x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
-  const kaart = function (titel, inhoud) { return '<section class="k"><h2>' + e(titel) + '</h2>' + inhoud + '</section>'; };
-  const tegel = function (getal, label, kleur) { return '<div class="t"' + (kleur ? ' style="color:' + kleur + '"' : '') + '><b>' + e(getal) + '</b><span>' + e(label) + '</span></div>'; };
-  let h = '<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vaklijn</title><style>' +
-    'body{margin:0;background:#f4f6f9;color:#18212c;font:15px/1.45 -apple-system,Segoe UI,Helvetica,Arial,sans-serif}' +
-    '.w{max-width:560px;margin:0 auto;padding:16px}.kop{display:flex;justify-content:space-between;align-items:center;margin:4px 0 14px}' +
-    '.kop h1{font-size:22px;margin:0}.kop a{font-size:14px;color:#1b355f;font-weight:600;text-decoration:none;border:1px solid #c9d3df;border-radius:10px;padding:7px 12px;background:#fff}' +
-    '.k{background:#fff;border:1px solid #e3e8ee;border-radius:14px;padding:14px 16px;margin:0 0 12px}.k h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:#6b7684;margin:0 0 10px}' +
-    '.tt{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.t{background:#f4f6f9;border-radius:10px;padding:10px;text-align:center}.t b{display:block;font-size:22px}.t span{font-size:12px;color:#6b7684}' +
-    '.r{padding:9px 0;border-top:1px solid #eef1f4}.r:first-of-type{border-top:0}.r small{color:#6b7684}.sp{color:#b3261e;font-weight:700}' +
-    '.ok{background:#e7f4ec;color:#17603a}.let{background:#fff4e0;color:#8a5200}.st{border-radius:12px;padding:12px 14px;margin:0 0 12px;font-weight:600}' +
-    '.st div{font-weight:400;margin-top:4px}.bel{display:inline-block;margin-top:6px;color:#1b355f;font-weight:600;text-decoration:none;border:1px solid #c9d3df;border-radius:8px;padding:4px 10px}</style></head><body><div class="w">' +
-    '<div class="kop"><h1>Vaklijn</h1><a href="' + e(dashboardLink()) + '" target="_top">Vernieuwen</a></div>';
-  h += d.waarschuwingen.length
-    ? '<div class="st let">Let op' + d.waarschuwingen.map(function (w) { return '<div>• ' + e(w) + '</div>'; }).join('') + '</div>'
-    : '<div class="st ok">Alles draait goed</div>';
-  h += kaart('Vandaag', '<div class="tt">' + tegel(d.vandaag, 'meldingen') + tegel(d.spoedVandaag, 'spoed', d.spoedVandaag ? '#b3261e' : '') + tegel(d.week, 'deze week') + '</div>');
-  h += kaart('Klanten (' + d.klanten.length + ')', d.klanten.length ? d.klanten.map(function (k) {
-    return '<div class="r"><b>' + e(k.naam) + '</b> <small>· ' + e(k.status) + '</small><br><small>' + e(k.nummer || 'nog geen nummer') +
-      (k.dagen != null ? ' · betaald tot ' + e(k.tot) + (k.dagen < 0 ? ' <span class="sp">(' + (-k.dagen) + ' dagen te laat)</span>' : k.dagen <= 3 ? ' <span class="sp">(over ' + k.dagen + ' d)</span>' : '') : '') +
-      ' · ' + k.gesprekken + ' meldingen deze week</small></div>';
-  }).join('') : '<small>Nog geen klanten.</small>');
-  h += kaart('Laatste meldingen', d.meldingen.length ? d.meldingen.map(function (m) {
-    return '<div class="r">' + (m.spoed ? '<span class="sp">SPOED · </span>' : '') + '<b>' + e(m.naam || 'onbekend') + '</b> <small>· ' + e(m.klant) + ' · ' + e(m.tijd) + '</small><br>' +
-      e(m.probleem || m.samenvatting || '-') + (m.telefoon ? '<br><a class="bel" target="_top" href="tel:' + e(m.telefoon.replace(/[^+\d]/g, '')) + '">Bel ' + e(m.telefoon) + '</a>' : '') + '</div>';
-  }).join('') : '<small>Nog geen meldingen.</small>');
-  h += kaart('Systeem', '<div class="r">Telnyx-tegoed: <b>' + e(d.telnyx) + '</b></div><div class="r">Mails over vandaag: <b>' + e(d.mailOver) + '</b></div>' +
-    '<div class="r">Fouten laatste 24 uur: <b>' + d.fouten.length + '</b>' + d.fouten.slice(0, 5).map(function (f) { return '<br><small>' + e(f.tijd + ' · ' + f.soort + ': ' + f.melding) + '</small>'; }).join('') + '</div>' +
-    '<div class="r"><small>Code-versie ' + e(prop('CODE_VERSIE') || '?') + ' · bijgewerkt ' + e(d.nu) + '</small></div>' +
-    '<div class="r"><small>Vapi-tegoed kan ik niet uitlezen: kijk op dashboard.vapi.ai</small></div>');
-  h += '</div></body></html>';
-  return HtmlService.createHtmlOutput(h).setTitle('Vaklijn dashboard').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+/** Kantoor-app: alles via één geheime sleutel. Antwoordt als JSONP (werkt ook in Safari). */
+function kantoorApi(p) {
+  const sleutel = prop('DASH_SLEUTEL'), k = String(p.k || '');
+  let r;
+  if (!sleutel || k.length < 16 || k !== sleutel) r = { ok: false, fout: 'geen toegang' };
+  else {
+    let d = {}; try { d = JSON.parse(String(p.d || '{}')) || {}; } catch (err) { d = {}; }
+    try { r = kantoorDoe(String(p.wat || 'overzicht'), d); }
+    catch (err) { logFout('', 'kantoor', String(err && err.message || err), String(p.wat)); r = { ok: false, fout: 'Er ging iets mis: ' + String(err && err.message || err) }; }
+  }
+  const cb = /^[A-Za-z_$][\w$]{0,40}$/.test(String(p.cb || '')) ? String(p.cb) : '';
+  return ContentService.createTextOutput(cb ? cb + '(' + JSON.stringify(r) + ');' : JSON.stringify(r))
+    .setMimeType(cb ? ContentService.MimeType.JAVASCRIPT : ContentService.MimeType.JSON);
+}
+
+function kantoorDoe(wat, d) {
+  const id = String(d.id || '');
+  const bestaat = function () { return alleKlanten().some(function (k) { return String(k.KLANT_ID) === id; }); };
+  if (wat === 'overzicht') return { ok: true, data: dashboardGegevens(new Date()) };
+  if (wat === 'betaald') { if (!bestaat()) return { ok: false, fout: 'Klant niet gevonden' }; markeerBetaald(id); return { ok: true, melding: 'Betaald gezet: een maand erbij.' }; }
+  if (wat === 'pauze' || wat === 'aan') { if (!bestaat()) return { ok: false, fout: 'Klant niet gevonden' }; zetActief(id, wat === 'aan');
+    return { ok: true, melding: wat === 'aan' ? 'Staat weer aan.' : 'Gepauzeerd: de telefoniste neemt op en zegt dat er wordt teruggebeld.' }; }
+  if (wat === 'stop') { if (!bestaat()) return { ok: false, fout: 'Klant niet gevonden' };
+    return afsluiten(id, 'gestopt door Vaklijn') ? { ok: true, melding: 'Gestopt. De klant krijgt een mail met uitleg.' } : { ok: false, fout: 'Was al gestopt.' }; }
+  if (wat === 'nieuw') {
+    const email = schoon(d.email, 120).toLowerCase();
+    if (!geldigeEmail(email)) return { ok: false, fout: 'Het e-mailadres klopt niet.' };
+    if (!normaliseerTelefoon(d.spoednummer)) return { ok: false, fout: 'Het 06-nummer klopt niet (10 cijfers, bijvoorbeeld 0612345678).' };
+    if (!VAKKEN[d.vak]) return { ok: false, fout: 'Kies een vak.' };
+    if (alleKlanten().some(function (k) { return String(k.NOTIFICATIE_DOEL).toLowerCase() === email && String(k.STATUS) !== 'gestopt'; }))
+      return { ok: false, fout: 'Met dit e-mailadres is al een klant actief.' };
+    const r = maakKlant({ naam: d.naam, plaats: d.plaats, email: email, spoednummer: d.spoednummer, vak: d.vak,
+      werktijden: WERKTIJD_KEUZES.indexOf(d.werktijden) >= 0 ? d.werktijden : WERKTIJD_KEUZES[0], voorrijkosten: d.voorrijkosten,
+      plannen: 'nee', prijs: d.prijs !== undefined && d.prijs !== '' ? d.prijs : AUTO.PRIJS, bron: 'kantoor' });
+    if (!r.ok) return { ok: false, fout: r.fout };
+    return { ok: true, melding: r.nummer ? 'Klant staat erin! Nummer: ' + mooiNummer(r.nummer) + '. Hij krijgt de uitleg per mail.'
+      : 'Klant staat erin! Er is nog geen vrij nummer: koop er een bij Telnyx, de rest gaat vanzelf.' };
+  }
+  if (wat === 'keuzes') return { ok: true, vakken: VAK_NAMEN, werktijden: WERKTIJD_KEUZES, prijs: AUTO.PRIJS };
+  return { ok: false, fout: 'Onbekende actie' };
 }
 
 function dashboardGegevens(nu) {
   const vandaag = fmt(nu, 'yyyy-MM-dd'), weekGrens = new Date(nu.getTime() - 7 * 86400000), dagGrens = new Date(nu.getTime() - 86400000);
-  const d = { waarschuwingen: [], klanten: [], meldingen: [], fouten: [], vandaag: 0, spoedVandaag: 0, week: 0, telnyx: '-', mailOver: '-', nu: fmt(nu, 'HH:mm') };
+  const d = { waarschuwingen: [], klanten: [], meldingen: [], fouten: [], vandaag: 0, spoedVandaag: 0, week: 0, telnyx: '-', mailOver: '-', nu: fmt(nu, 'HH:mm'), versie: prop('CODE_VERSIE') };
   const perKlant = {}, namen = {};
   const klanten = alleKlanten();
   klanten.forEach(function (k) { namen[String(k.KLANT_ID)] = String(k.KLANT_NAAM_KORT || k.KLANT_NAAM || k.KLANT_ID); });
@@ -154,8 +157,8 @@ function dashboardGegevens(nu) {
       const spoed = String(r[6]) === 'JA';
       if (t >= weekGrens) { d.week++; perKlant[id] = (perKlant[id] || 0) + 1; }
       if (fmt(t, 'yyyy-MM-dd') === vandaag) { d.vandaag++; if (spoed) d.spoedVandaag++; }
-      if (d.meldingen.length < 15) d.meldingen.push({ tijd: fmt(t, fmt(t, 'yyyy-MM-dd') === vandaag ? 'HH:mm' : 'd MMM HH:mm'), klant: namen[id] || id, naam: String(r[2] || ''),
-        telefoon: String(r[3] || '').replace(/^'/, ''), probleem: String(r[5] || ''), samenvatting: String(r[8] || '').slice(0, 160), spoed: spoed });
+      if (d.meldingen.length < 30) d.meldingen.push({ tijd: fmt(t, fmt(t, 'yyyy-MM-dd') === vandaag ? 'HH:mm' : 'd MMM HH:mm'), klant: namen[id] || id, naam: String(r[2] || ''),
+        telefoon: String(r[3] || '').replace(/^'/, ''), adres: String(r[4] || ''), probleem: String(r[5] || ''), afspraak: String(r[7] || ''), samenvatting: String(r[8] || '').slice(0, 400), spoed: spoed, vandaag: fmt(t, 'yyyy-MM-dd') === vandaag });
     }
   }
   klanten.forEach(function (k) {
@@ -164,9 +167,9 @@ function dashboardGegevens(nu) {
     const status = String(k.STATUS || (String(k.ACTIEF) === 'ja' ? 'actief' : 'pauze'));
     const tot = datumTekst(k.BETAALD_TOT);
     const dagen = tot ? Math.round((parseLokaal(tot, '12:00') - parseLokaal(vandaag, '12:00')) / 86400000) : null;
-    d.klanten.push({ naam: namen[id], status: status, nummer: k.NUMMER ? mooiNummer(String(k.NUMMER).replace(/^'/, '')) : '', tot: tot, dagen: status === 'gestopt' ? null : dagen, gesprekken: perKlant[id] || 0 });
-    if (status === 'wacht op nummer') d.waarschuwingen.push(namen[id] + ' wacht nog op een nummer');
-    if (status !== 'gestopt' && dagen != null && dagen < 0) d.waarschuwingen.push(namen[id] + ' moet nog betalen');
+    d.klanten.push({ id: id, actief: String(k.ACTIEF) === 'ja', email: String(k.NOTIFICATIE_DOEL || ''), telefoon: String(k.TELEFOON || '').replace(/^'/, ''), plaats: String(k.PLAATS || ''), vak: String(k.VAK || ''), prijs: Number(k.PRIJS) || 0, naam: namen[id], status: status, nummer: k.NUMMER ? mooiNummer(String(k.NUMMER).replace(/^'/, '')) : '', tot: tot, dagen: status === 'gestopt' ? null : dagen, gesprekken: perKlant[id] || 0 });
+    if (status === 'wacht op nummer') d.waarschuwingen.push(namen[id] + ' wacht op een nummer: koop er een bij Telnyx');
+    if (status !== 'gestopt' && dagen != null && dagen < 0) d.waarschuwingen.push(namen[id] + ' moet nog betalen: stuur een Tikkie');
   });
   const fs = ss.getSheetByName(TAB.FOUTEN);
   if (fs && fs.getLastRow() > 1) {
@@ -178,7 +181,7 @@ function dashboardGegevens(nu) {
   }
   const volg = { 'wacht op nummer': 0, doorschakelen: 1, live: 2, actief: 2, pauze: 3, gestopt: 9 };
   d.klanten.sort(function (a, b) { return (volg[a.status] != null ? volg[a.status] : 5) - (volg[b.status] != null ? volg[b.status] : 5); });
-  if (d.fouten.length >= 5) d.waarschuwingen.push(d.fouten.length + ' fouten in 24 uur: kijk in het tabblad Fouten');
+  if (d.fouten.length >= 5) d.waarschuwingen.push(d.fouten.length + ' problemen in de laatste 24 uur: kijk bij Systeem');
   try {
     const b = telnyx('get', '/balance'), bd = b.body && b.body.data;
     if (b.code === 200 && bd) {

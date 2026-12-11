@@ -203,6 +203,14 @@ function dashboardGegevens(nu) {
   }
   const volg = { 'wacht op nummer': 0, doorschakelen: 1, live: 2, actief: 2, pauze: 3, gestopt: 9 };
   d.klanten.sort(function (a, b) { return (volg[a.status] != null ? volg[a.status] : 5) - (volg[b.status] != null ? volg[b.status] : 5); });
+  try { // is het systeem zelf gezond? (zelfde gegevens als de waakhond bij GitHub)
+    const minuten = function (k) { const t = Date.parse(prop(k)); return isNaN(t) ? null : Math.max(0, Math.round((nu.getTime() - t) / 60000)); };
+    const r = minuten('HARTSLAG'), u = minuten('UPDATER_HARTSLAG'), z = prop('ZELFTEST');
+    d.systeem = { ronde: r, updater: u, zelftest: z };
+    if (r !== null && r > 180) d.waarschuwingen.push('De uurronde draait al ' + Math.round(r / 60) + ' uur niet. Open de spreadsheet: vraagt Google om toestemming, klik dan op Toestaan');
+    if (u !== null && u > 60) d.waarschuwingen.push('De automatische updates draaien al ' + u + ' minuten niet. Open de spreadsheet: vraagt Google om toestemming, klik dan op Toestaan');
+    if (/^fout/.test(z)) d.waarschuwingen.push('De zelftest van vandaag is mislukt. Kijk hieronder bij Problemen wat er misging');
+  } catch (err) { /* geen systeeminfo: ook goed */ }
   try { const w = JSON.parse(prop('MAIL_WACHTRIJ') || '[]').length; if (w) d.waarschuwingen.push(w + (w === 1 ? ' melding wacht' : ' meldingen wachten') + ' op een mail (limiet op): gaat vanzelf elk uur opnieuw'); } catch (err) { /* lege rij */ }
   if (d.fouten.length >= 5) d.waarschuwingen.push(d.fouten.length + ' problemen in de laatste 24 uur: kijk bij Systeem');
   try {

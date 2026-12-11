@@ -470,6 +470,18 @@ nav.onder .plus svg { width: 24px; height: 24px; }
     });
     inn.appendChild(g);
 
+    var zijn = (data.meldingen || []).filter(function (m) { return m.kid === k.id; }).slice(0, 5);
+    if (zijn.length) {
+      var kop = el('div', 'naam', 'Laatste telefoontjes'); kop.style.margin = '14px 0 6px'; inn.appendChild(kop);
+      var lg = el('div', 'gegevens');
+      zijn.forEach(function (m) {
+        var e = el('div', 'r'); e.appendChild(el('span', '', m.tijd));
+        e.appendChild(el('b', '', (m.spoed ? 'SPOED · ' : '') + (m.naam || mooi(m.telefoon) || 'Onbekend') + (m.probleem ? ': ' + m.probleem : '')));
+        lg.appendChild(e);
+      });
+      inn.appendChild(lg);
+    }
+
     var grid = el('div', 'grid');
     if (k.status !== 'gestopt') {
       grid.appendChild(actieKnop('✓ Heeft betaald (1 maand erbij)', 'knop groen breed', 'betaald', k));

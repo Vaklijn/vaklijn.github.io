@@ -31,7 +31,7 @@ const AUTO = {
 };
 const KOP_NUMMERS = ['Nummer', 'Vapi ID', 'Status', 'Klant', 'Sinds'];
 const TAB_NUMMERS = 'Nummers';
-const EXTRA_KOLOMMEN = ['PLAATS', 'VOORRIJKOSTEN', 'WIJZIG_SLEUTEL', 'TELEFOON', 'NUMMER', 'VAPI_PHONE_ID', 'STATUS', 'AANGEMELD', 'EERSTE_GESPREK', 'STRIPE_KLANT', 'STRIPE_ABO', 'BRON', 'GESTOPT', 'AFWEZIG_TOT'];
+const EXTRA_KOLOMMEN = ['PLAATS', 'VOORRIJKOSTEN', 'WIJZIG_SLEUTEL', 'TELEFOON', 'NUMMER', 'VAPI_PHONE_ID', 'STATUS', 'AANGEMELD', 'EERSTE_GESPREK', 'STRIPE_KLANT', 'STRIPE_ABO', 'BRON', 'GESTOPT', 'AFWEZIG_TOT', 'KANAAL'];
 
 function prop(k) { return PropertiesService.getScriptProperties().getProperty(k) || ''; }
 function zetProp(k, v) { PropertiesService.getScriptProperties().setProperty(k, String(v)); }
@@ -106,6 +106,10 @@ function nieuweKantoorLink(stil) {
   if (stil !== true) try { SpreadsheetApp.getUi().alert('Klaar', 'De oude kantoor-link werkt niet meer. De nieuwe link staat in je mail. Open die op je telefoon en zet hem opnieuw op je beginscherm.', SpreadsheetApp.getUi().ButtonSet.OK); } catch (err) { /* geen scherm: ook goed */ }
   return r;
 }
+
+/** Waar kwam een klant vandaan? Alleen korte, veilige woorden (flyer, google, persoonlijke-demo, ...). */
+const KANAAL_NAMEN = { flyer: 'flyer', google: 'Google', 'persoonlijke-demo': 'persoonlijke demo-link', vakpagina: 'vak-pagina op de site', 'via-via': 'via-via' };
+function kanaalVan(v) { return String(v || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 30); }
 
 /** Kantoor-app: alles via één geheime sleutel. Antwoordt als JSONP (werkt ook in Safari). */
 function kantoorApi(p) {
@@ -193,7 +197,7 @@ function dashboardGegevens(nu) {
     const status = String(k.STATUS || (String(k.ACTIEF) === 'ja' ? 'actief' : 'pauze'));
     const tot = datumTekst(k.BETAALD_TOT);
     const dagen = tot ? Math.round((parseLokaal(tot, '12:00') - parseLokaal(vandaag, '12:00')) / 86400000) : null;
-    d.klanten.push({ id: id, actief: String(k.ACTIEF) === 'ja', email: String(k.NOTIFICATIE_DOEL || ''), telefoon: String(k.TELEFOON || '').replace(/^'/, ''), plaats: String(k.PLAATS || ''), vak: String(k.VAK || ''), prijs: Number(k.PRIJS) || 0, naam: namen[id], status: status, nummer: k.NUMMER ? mooiNummer(String(k.NUMMER).replace(/^'/, '')) : '', tot: tot, dagen: status === 'gestopt' ? null : dagen, gesprekken: perKlant[id] || 0, kosten: kostenMaand[id] || null, afwezig: (function () { const a = datumTekst(k.AFWEZIG_TOT); return a && a >= vandaag ? a : ''; })() });
+    d.klanten.push({ id: id, actief: String(k.ACTIEF) === 'ja', email: String(k.NOTIFICATIE_DOEL || ''), telefoon: String(k.TELEFOON || '').replace(/^'/, ''), plaats: String(k.PLAATS || ''), vak: String(k.VAK || ''), prijs: Number(k.PRIJS) || 0, naam: namen[id], status: status, nummer: k.NUMMER ? mooiNummer(String(k.NUMMER).replace(/^'/, '')) : '', tot: tot, dagen: status === 'gestopt' ? null : dagen, gesprekken: perKlant[id] || 0, kosten: kostenMaand[id] || null, kanaal: KANAAL_NAMEN[String(k.KANAAL || '')] || String(k.KANAAL || ''), afwezig: (function () { const a = datumTekst(k.AFWEZIG_TOT); return a && a >= vandaag ? a : ''; })() });
     if (status === 'wacht op nummer') d.waarschuwingen.push(namen[id] + ' wacht op een nummer: koop er een bij Telnyx');
     if (status !== 'gestopt' && dagen != null && dagen < 0) d.waarschuwingen.push(namen[id] + ' moet nog betalen: stuur een Tikkie');
     const kk = kostenMaand[id], pr = Number(k.PRIJS) || 0;
@@ -264,7 +268,7 @@ function aanmelden(d) {
     const token = Utilities.getUuid().replace(/-/g, '');
     zetProp('bev:' + token, JSON.stringify({ t: Date.now(), naam: naam, plaats: plaats, email: email, spoednummer: String(d.spoednummer),
       vak: d.vak, werktijden: WERKTIJD_KEUZES.indexOf(d.werktijden) >= 0 ? d.werktijden : WERKTIJD_KEUZES[0],
-      voorrijkosten: schoon(d.voorrijkosten, 10) }));
+      voorrijkosten: schoon(d.voorrijkosten, 10), kanaal: kanaalVan(d.kanaal) }));
     c.put('aanm:' + email, '1', 600);
     c.put('aanm:uur', String(uur + 1), 3600);
 
@@ -316,7 +320,10 @@ function bevestig(token) {
   }
   zetProp('bev-klaar:' + token, JSON.stringify({ t: Date.now(), id: r.id }));
   wisProp('bev:' + token);
+  const kanaal = kanaalVan(d.kanaal);
+  if (kanaal) try { zetKolom(r.id, 'KANAAL', kanaal); } catch (err) { logFout(r.id || '', 'kanaal', String(err && err.message || err), kanaal); }
   try { beheerMail('🆕 Nieuwe klant: ' + d.naam, ['Plaats: ' + d.plaats, 'Vak: ' + d.vak, 'E-mail: ' + d.email, 'Telefoon: ' + mooiNummer(normaliseerTelefoon(d.spoednummer)),
+    'Kwam via: ' + (KANAAL_NAMEN[kanaal] || kanaal || 'onbekend'),
     r.nummer ? 'Nummer gekoppeld: ' + mooiNummer(r.nummer) : 'Nog geen nummer: de voorraad is leeg. Koop een nummer bij Telnyx, de rest gaat vanzelf.',
     'Je hoeft niks te doen.']); } catch (err) { logFout(r.id || '', 'mail', String(err && err.message || err), ''); }
   return { ok: true, titel: 'Gelukt! Je telefoniste staat aan',
@@ -1249,7 +1256,12 @@ function weekOverzicht(nu) {
   beheerMail('📊 Vaklijn deze week', ['Klanten live: ' + tel('live'), 'Nog doorschakelen: ' + tel('doorschakelen'), 'Wachten op nummer: ' + tel('wacht op nummer'),
     'Betalende klanten: ' + betalend.length, 'Inkomen per maand: € ' + omzet, '',
     'Gesprekken deze week: ' + gesprekken.length, 'Spoed: ' + gesprekken.filter(function (r) { return r[6] === 'JA'; }).length,
-    'Vrije nummers: ' + vrijeNummers().length]);
+    'Vrije nummers: ' + vrijeNummers().length, '',
+    'Waar komen klanten vandaan: ' + (function () {
+      const t = {}; kl.forEach(function (k) { if (String(k.STATUS) === 'gestopt' || String(k.KLANT_ID) === 'TEST') return; const n = KANAAL_NAMEN[String(k.KANAAL || '')] || String(k.KANAAL || '') || 'onbekend'; t[n] = (t[n] || 0) + 1; });
+      return Object.keys(t).map(function (n) { return n + ' ' + t[n]; }).join(', ') || 'nog niemand';
+    })(),
+    'Vapi-kosten deze maand: $ ' + (function () { let s = 0; try { const m = JSON.parse(prop('KOSTEN_' + fmt(nu, 'yyyy-MM')) || '{}'); Object.keys(m).forEach(function (k) { s += Number(m[k].usd) || 0; }); } catch (err) { /* nog niks */ } return s.toFixed(2); })()]);
 }
 
 function oudePropsOpruimen(nu) {

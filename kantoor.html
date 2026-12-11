@@ -119,6 +119,7 @@ label small { font-weight: 500; color: var(--zacht); }
 input, select { width: 100%; font: inherit; font-size: 16px; padding: 13px 14px; border: 1px solid var(--lijn); border-radius: 12px; background: var(--vlak); color: var(--inkt); min-width: 0; }
 input:focus, select:focus, .zoek:focus { outline: none; border-color: var(--navy); box-shadow: 0 0 0 3px color-mix(in srgb, var(--navy) 22%, transparent); }
 .twee { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; }
+.vakantie { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--lijn); border-radius: 14px; background: var(--vlak); }
 .fout { background: var(--rood-zacht); color: var(--rood); border-radius: 12px; padding: 12px 14px; font-weight: 600; }
 
 /* systeem */
@@ -411,9 +412,11 @@ nav.onder .plus svg { width: 24px; height: 24px; }
       var r = el('div', 'rij'); r.appendChild(el('div', 'avatar', letters(k.naam)));
       var mid = el('div'); mid.appendChild(el('div', 'naam', k.naam));
       mid.appendChild(el('div', 'klein', [k.plaats, k.vak].filter(Boolean).join(' · ') || ' '));
-      r.appendChild(mid); r.appendChild(el('span', 'pil ' + s.kleur, s.tekst)); b.appendChild(r);
+      var pl = el('span', 'pil ' + s.kleur, s.tekst); pl.style.marginTop = '6px'; mid.appendChild(pl);
+      r.appendChild(mid); b.appendChild(r);
       var onder = el('div', 'klein'); onder.style.marginTop = '8px';
       var stukken = [];
+      if (k.afwezig) stukken.push('🏖 afwezig t/m ' + datum(k.afwezig));
       if (k.gesprekken) stukken.push(k.gesprekken + (k.gesprekken === 1 ? ' telefoontje' : ' telefoontjes') + ' deze week');
       if (k.dagen != null) stukken.push(k.dagen < 0 ? 'betaling ' + (-k.dagen) + ' dagen te laat' : 'betaald tot ' + datum(k.tot));
       onder.textContent = stukken.join(' · ') || (k.nummer ? 'Nummer ' + k.nummer : '');
@@ -454,7 +457,7 @@ nav.onder .plus svg { width: 24px; height: 24px; }
     var g = el('div', 'gegevens');
     [['Vaklijn-nummer', k.nummer || 'nog geen nummer'], ['Plaats', k.plaats], ['Vak', k.vak], ['E-mail', k.email], ['06-nummer', mooi(k.telefoon)],
       ['Prijs', k.prijs ? '€ ' + k.prijs + ' per maand' : 'gratis'], ['Betaald tot', k.tot ? datum(k.tot) + (k.dagen < 0 ? ' (te laat!)' : '') : '-'],
-      ['Telefoontjes deze week', String(k.gesprekken)]].forEach(function (r) {
+      ['Afwezig tot en met', k.afwezig ? datum(k.afwezig) : ''], ['Telefoontjes deze week', String(k.gesprekken)]].forEach(function (r) {
       if (!r[1]) return; var e = el('div', 'r'); e.appendChild(el('span', '', r[0])); e.appendChild(el('b', '', r[1])); g.appendChild(e);
     });
     inn.appendChild(g);
@@ -463,6 +466,20 @@ nav.onder .plus svg { width: 24px; height: 24px; }
     if (k.status !== 'gestopt') {
       grid.appendChild(actieKnop('✓ Heeft betaald (1 maand erbij)', 'knop groen breed', 'betaald', k));
       grid.appendChild(k.actief ? actieKnop('⏸ Pauzeren', 'knop breed', 'pauze', k) : actieKnop('▶ Weer aanzetten', 'knop hoofd breed', 'aan', k));
+    }
+    if (k.status !== 'gestopt') {
+      var vak = el('div', 'vakantie');
+      vak.appendChild(el('div', 'naam', '🏖 Op vakantie?'));
+      vak.appendChild(el('div', 'klein', 'Kies de laatste dag dat hij weg is. De telefoniste zegt dan tot wanneer hij er niet is, en plant niks in die dagen.'));
+      var vrij = el('div', 'twee');
+      var dt = document.createElement('input'); dt.type = 'date'; dt.setAttribute('aria-label', 'Afwezig tot en met');
+      var vd = new Date(); var iso = function (x) { return x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2); };
+      dt.min = iso(vd); dt.max = iso(new Date(vd.getTime() + 119 * 86400000)); dt.value = k.afwezig || '';
+      var zet = el('button', 'knop', 'Opslaan'); zet.type = 'button';
+      zet.onclick = function () { if (!dt.value) return toast('Kies eerst een datum', true); doe('afwezig', k, zet, { tot: dt.value }); };
+      vrij.appendChild(dt); vrij.appendChild(zet); vak.appendChild(vrij);
+      if (k.afwezig) { var weg = el('button', 'knop breed', '↩ Hij is weer terug'); weg.type = 'button'; weg.onclick = function () { doe('afwezig', k, weg, { tot: '' }); }; vak.appendChild(weg); }
+      grid.appendChild(vak);
     }
     var twee = el('div', 'twee');
     if (k.telefoon) { var bel = el('a', 'knop', '📞 Bellen'); bel.href = belLink(k.telefoon); twee.appendChild(bel); }
@@ -481,9 +498,10 @@ nav.onder .plus svg { width: 24px; height: 24px; }
     h.appendChild(p); document.body.style.overflow = 'hidden';
   }
   function actieKnop(tekst, cls, wat, k) { var b = el('button', cls, tekst); b.type = 'button'; b.onclick = function () { doe(wat, k, b); }; return b; }
-  function doe(wat, k, knop) {
+  function doe(wat, k, knop, extra) {
     knop.disabled = true; var oud = knop.textContent; knop.textContent = 'Bezig…';
-    vraag(wat, { id: k.id }, function (r) {
+    var d = { id: k.id }; if (extra) for (var x in extra) d[x] = extra[x];
+    vraag(wat, d, function (r) {
       knop.disabled = false; knop.textContent = oud;
       if (!r) return toast('Geen verbinding. Probeer het opnieuw.', true);
       if (!r.ok) return toast(r.fout || 'Dat lukte niet', true);

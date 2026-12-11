@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vaklijn Kantoor</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Vaklijn">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#10151d" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="vaklijn-icoon.png">
+<link rel="icon" href="vaklijn-icoon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f7f6f2; --vlak: #ffffff; --vlak2: #f1efe9; --inkt: #14202f; --zacht: #5b6574; --lijn: #e4e1d8;
+  --navy: #1b355f; --navy-zacht: #e9eef6; --koper: #b0682a; --koper-zacht: #f8ece0;
+  --rood: #b3261e; --rood-zacht: #fbeae8; --groen: #23733a; --groen-zacht: #e6f3e9; --geel: #8a5a00; --geel-zacht: #fdf1d8;
+  --knop: #1b355f; --knop-tekst: #fff; --schaduw: 0 1px 2px rgba(20,32,47,.05), 0 6px 20px rgba(20,32,47,.06);
+  --kop: "Fraunces", Georgia, serif; --tekst: "Manrope", -apple-system, "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #10151d; --vlak: #171e29; --vlak2: #1d2532; --inkt: #edf0f5; --zacht: #a2abb8; --lijn: #283242;
+  --navy: #9db7e3; --navy-zacht: #1c2638; --koper: #e0a06a; --koper-zacht: #2d2219;
+  --rood: #ff8f87; --rood-zacht: #3a1d1b; --groen: #7ccf83; --groen-zacht: #17301c; --geel: #f0c36a; --geel-zacht: #33290f;
+  --knop: #9db7e3; --knop-tekst: #10151d; --schaduw: none; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #10151d; --vlak: #171e29; --vlak2: #1d2532; --inkt: #edf0f5; --zacht: #a2abb8; --lijn: #283242;
+  --navy: #9db7e3; --navy-zacht: #1c2638; --koper: #e0a06a; --koper-zacht: #2d2219;
+  --rood: #ff8f87; --rood-zacht: #3a1d1b; --groen: #7ccf83; --groen-zacht: #17301c; --geel: #f0c36a; --geel-zacht: #33290f;
+  --knop: #9db7e3; --knop-tekst: #10151d; --schaduw: none; color-scheme: dark }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html { background: var(--bg); }
+body { margin: 0; background: var(--bg); color: var(--inkt); font: 16px/1.5 var(--tekst); -webkit-font-smoothing: antialiased;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 calc(96px + env(safe-area-inset-bottom, 0px)); }
+.wrap { max-width: 600px; margin: 0 auto; }
+button { font: inherit; color: inherit; }
+a { color: var(--navy); }
+
+/* kop */
+.kop { display: flex; align-items: center; justify-content: space-between; padding: calc(14px + env(safe-area-inset-top, 0px)) 0 6px; }
+.merk { display: flex; align-items: center; gap: 10px; font: 600 22px var(--kop); }
+.merk img { width: 34px; height: 34px; border-radius: 9px; }
+.ronde { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--lijn); background: var(--vlak); display: grid; place-items: center; cursor: pointer; }
+.ronde svg { width: 20px; height: 20px; }
+.ronde.draait svg { animation: draai 0.9s linear infinite; }
+@keyframes draai { to { transform: rotate(360deg); } }
+.groet { margin: 14px 0 4px; font: 600 30px/1.15 var(--kop); letter-spacing: -.01em; }
+.sub { color: var(--zacht); font-size: 14.5px; margin: 0 0 18px; }
+
+/* status */
+.status { border-radius: 20px; padding: 18px 18px 16px; margin-bottom: 18px; display: grid; grid-template-columns: 44px minmax(0,1fr); gap: 14px; align-items: start; }
+.status .ic { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; font-weight: 800; }
+.status h2 { margin: 2px 0 4px; font-size: 18px; }
+.status p { margin: 0; font-size: 14.5px; }
+.status ul { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 15px; }
+.status li::before { content: "→ "; font-weight: 700; }
+.status.goed { background: var(--groen-zacht); color: var(--groen); }
+.status.goed .ic { background: var(--groen); color: var(--bg); }
+.status.let { background: var(--geel-zacht); color: var(--geel); }
+.status.let .ic { background: var(--geel); color: var(--bg); }
+
+/* tegels */
+.tegels { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; margin-bottom: 22px; }
+.tegel { background: var(--vlak); border: 1px solid var(--lijn); border-radius: 18px; padding: 14px 10px 12px; text-align: center; box-shadow: var(--schaduw); }
+.tegel b { display: block; font: 600 34px/1 var(--kop); margin-bottom: 6px; }
+.tegel span { font-size: 12.5px; color: var(--zacht); font-weight: 600; line-height: 1.25; display: block; }
+.tegel.rood b { color: var(--rood); }
+
+h3 { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--zacht); margin: 22px 2px 10px; display: flex; justify-content: space-between; align-items: baseline; }
+h3 small { text-transform: none; letter-spacing: 0; font-weight: 600; }
+
+/* kaarten */
+.lijst { display: grid; gap: 10px; }
+.kaart { background: var(--vlak); border: 1px solid var(--lijn); border-radius: 18px; padding: 14px 16px; box-shadow: var(--schaduw); min-width: 0; }
+.kaart.knopje { cursor: pointer; text-align: left; width: 100%; display: block; }
+.kaart.spoed { border-left: 5px solid var(--rood); }
+.rij { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.rij > div { min-width: 0; flex: 1; }
+.rij > .avatar { flex: none; }
+.naam { font-weight: 700; font-size: 16.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.klein { color: var(--zacht); font-size: 13.5px; }
+.prob { margin: 6px 0 0; font-size: 15px; }
+.avatar { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-weight: 800; font-size: 16px; flex: none; background: var(--navy-zacht); color: var(--navy); }
+.pil { display: inline-block; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.pil.groen { background: var(--groen-zacht); color: var(--groen); }
+.pil.geel { background: var(--geel-zacht); color: var(--geel); }
+.pil.rood { background: var(--rood-zacht); color: var(--rood); }
+.pil.grijs { background: var(--vlak2); color: var(--zacht); }
+.pil.blauw { background: var(--navy-zacht); color: var(--navy); }
+.tijd { font-size: 13px; color: var(--zacht); font-weight: 600; white-space: nowrap; }
+.extra { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--lijn); font-size: 14.5px; display: grid; gap: 4px; }
+.acties { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.knop { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 14px; padding: 12px 16px; font-weight: 700; font-size: 15.5px; text-decoration: none; border: 1px solid var(--lijn); background: var(--vlak); color: var(--inkt); cursor: pointer; min-height: 48px; }
+.knop.hoofd { background: var(--knop); color: var(--knop-tekst); border-color: transparent; }
+.knop.groen { background: var(--groen); color: var(--bg); border-color: transparent; }
+.knop.gevaar { color: var(--rood); border-color: color-mix(in srgb, var(--rood) 35%, transparent); background: transparent; }
+.knop.breed { width: 100%; }
+.knop[disabled] { opacity: .6; cursor: wait; }
+.leeg { text-align: center; color: var(--zacht); padding: 28px 16px; background: var(--vlak); border: 1px dashed var(--lijn); border-radius: 18px; }
+.leeg b { display: block; color: var(--inkt); font-size: 17px; margin-bottom: 4px; }
+
+/* zoeken + filter */
+.zoek { width: 100%; font: inherit; font-size: 16px; padding: 13px 16px; border: 1px solid var(--lijn); border-radius: 14px; background: var(--vlak); color: var(--inkt); margin-bottom: 10px; }
+.filters { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 8px; scrollbar-width: none; }
+.filters button { border: 1px solid var(--lijn); background: var(--vlak); border-radius: 999px; padding: 8px 14px; font-weight: 700; font-size: 14px; white-space: nowrap; cursor: pointer; }
+.filters button[aria-pressed="true"] { background: var(--inkt); color: var(--bg); border-color: var(--inkt); }
+
+/* formulier */
+form { display: grid; gap: 14px; }
+label { display: grid; gap: 6px; font-weight: 700; font-size: 15px; }
+label small { font-weight: 500; color: var(--zacht); }
+input, select { width: 100%; font: inherit; font-size: 16px; padding: 13px 14px; border: 1px solid var(--lijn); border-radius: 12px; background: var(--vlak); color: var(--inkt); min-width: 0; }
+input:focus, select:focus, .zoek:focus { outline: none; border-color: var(--navy); box-shadow: 0 0 0 3px color-mix(in srgb, var(--navy) 22%, transparent); }
+.twee { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; }
+.fout { background: var(--rood-zacht); color: var(--rood); border-radius: 12px; padding: 12px 14px; font-weight: 600; }
+
+/* systeem */
+.sys { display: grid; gap: 0; }
+.sys .r { display: flex; justify-content: space-between; gap: 12px; padding: 13px 0; border-top: 1px solid var(--lijn); align-items: center; }
+.sys .r:first-child { border-top: 0; }
+.sys .r b { text-align: right; }
+
+/* onderbalk */
+nav.onder { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: color-mix(in srgb, var(--vlak) 92%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid var(--lijn); padding: 6px max(10px, env(safe-area-inset-left, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-right, 0px)); }
+nav.onder .in { max-width: 600px; margin: 0 auto; display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); }
+nav.onder button { background: none; border: 0; display: grid; justify-items: center; gap: 2px; padding: 6px 0; font-size: 11.5px; font-weight: 700; color: var(--zacht); cursor: pointer; }
+nav.onder button svg { width: 25px; height: 25px; }
+nav.onder button[aria-current="page"] { color: var(--navy); }
+nav.onder .plus span.rond { width: 46px; height: 46px; margin-top: -2px; border-radius: 16px; background: var(--knop); color: var(--knop-tekst); display: grid; place-items: center; }
+nav.onder .plus svg { width: 24px; height: 24px; }
+
+/* paneel */
+.waas { position: fixed; inset: 0; background: rgba(10,15,22,.45); z-index: 30; }
+.paneel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; background: var(--bg); border-radius: 24px 24px 0 0; max-height: 88vh; overflow-y: auto;
+  padding: 10px max(18px, env(safe-area-inset-left, 0px)) calc(22px + env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-right, 0px)); animation: op .22s ease-out; }
+.paneel .in { max-width: 600px; margin: 0 auto; }
+.greep { width: 42px; height: 5px; border-radius: 3px; background: var(--lijn); margin: 0 auto 14px; }
+@keyframes op { from { transform: translateY(40px); opacity: 0; } }
+.paneel h2 { font: 600 26px/1.15 var(--kop); margin: 4px 0 4px; }
+.paneel .grid { display: grid; gap: 10px; margin-top: 16px; }
+.gegevens { background: var(--vlak); border: 1px solid var(--lijn); border-radius: 16px; padding: 4px 14px; margin-top: 14px; }
+.gegevens .r { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid var(--lijn); font-size: 15px; }
+.gegevens .r:first-child { border-top: 0; }
+.gegevens .r span { color: var(--zacht); }
+.gegevens .r b { text-align: right; overflow-wrap: anywhere; }
+
+/* melding onderin */
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(92px + env(safe-area-inset-bottom, 0px)); z-index: 40; max-width: min(92vw, 520px);
+  background: var(--inkt); color: var(--bg); padding: 13px 18px; border-radius: 14px; font-weight: 600; font-size: 15px; box-shadow: 0 10px 30px rgba(0,0,0,.25); animation: op .2s ease-out; }
+.toast.fout { background: var(--rood); color: #fff; }
+
+/* laden */
+.skelet { height: 86px; border-radius: 18px; background: linear-gradient(90deg, var(--vlak2), var(--vlak), var(--vlak2)); background-size: 200% 100%; animation: glans 1.2s infinite; margin-bottom: 10px; }
+@keyframes glans { to { background-position: -200% 0; } }
+.slot { text-align: center; padding: 60px 10px; }
+.slot h1 { font: 600 28px var(--kop); margin: 10px 0; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="kop">
+    <div class="merk"><img src="vaklijn-icoon.png" alt="">Vaklijn</div>
+    <button class="ronde" id="ververs" aria-label="Vernieuwen" title="Vernieuwen">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+    </button>
+  </header>
+
+  <div id="geen-toegang" class="slot" hidden>
+    <div style="font-size:44px">🔒</div>
+    <h1>Geen toegang</h1>
+    <p class="sub">Open deze pagina met de link uit je mail <b>"Je Vaklijn-kantoor staat klaar"</b>.</p>
+  </div>
+
+  <main id="app">
+    <h1 class="groet" id="groet">Hoi Rayan</h1>
+    <p class="sub" id="bijgewerkt">Even laden…</p>
+
+    <!-- VANDAAG -->
+    <section id="tab-vandaag">
+      <div id="status"></div>
+      <div class="tegels" id="tegels"></div>
+      <h3>Nieuwste telefoontjes <small id="aantal-meld"></small></h3>
+      <div class="lijst" id="meldingen"><div class="skelet"></div><div class="skelet"></div></div>
+    </section>
+
+    <!-- KLANTEN -->
+    <section id="tab-klanten" hidden>
+      <input class="zoek" id="zoek" type="search" placeholder="Zoek een klant…" autocomplete="off">
+      <div class="filters" id="filters" role="group" aria-label="Filter">
+        <button data-f="alle" aria-pressed="true">Alle</button>
+        <button data-f="werkt" aria-pressed="false">Werkt</button>
+        <button data-f="aandacht" aria-pressed="false">Aandacht nodig</button>
+        <button data-f="gestopt" aria-pressed="false">Gestopt</button>
+      </div>
+      <div class="lijst" id="klanten"></div>
+    </section>
+
+    <!-- NIEUW -->
+    <section id="tab-nieuw" hidden>
+      <h3>Nieuwe klant toevoegen</h3>
+      <div class="kaart">
+        <p class="klein" style="margin:0 0 14px">Vul in wat de vakman je vertelt. Daarna regelt het systeem alles: een eigen nummer, de telefoniste en een mail met uitleg voor de klant.</p>
+        <form id="form-nieuw" novalidate>
+          <label>Naam van het bedrijf<input name="naam" required autocomplete="off" placeholder="Bijv. Loodgietersbedrijf Janssen"></label>
+          <label>Plaats<input name="plaats" required autocomplete="off" placeholder="Roermond"></label>
+          <label>Vak<select name="vak" id="vak"></select></label>
+          <label>E-mailadres van de klant<small>Hier komen de meldingen binnen</small><input name="email" type="email" inputmode="email" required autocomplete="off" placeholder="info@bedrijf.nl"></label>
+          <label>06-nummer van de klant<small>Hierheen wordt doorverbonden bij spoed</small><input name="spoednummer" type="tel" inputmode="tel" required autocomplete="off" placeholder="06 12345678"></label>
+          <label>Werktijden<select name="werktijden" id="werktijden"></select></label>
+          <div class="twee">
+            <label>Voorrijkosten<small>Mag leeg</small><input name="voorrijkosten" inputmode="decimal" autocomplete="off" placeholder="€ 45"></label>
+            <label>Prijs per maand<small>In euro</small><input name="prijs" inputmode="numeric" autocomplete="off" id="prijs"></label>
+          </div>
+          <div class="fout" id="nieuw-fout" hidden></div>
+          <button class="knop hoofd breed" id="nieuw-knop" type="submit">Klant toevoegen</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- SYSTEEM -->
+    <section id="tab-systeem" hidden>
+      <h3>Geld en systeem</h3>
+      <div class="kaart sys" id="systeem"></div>
+      <h3>Problemen laatste 24 uur</h3>
+      <div class="lijst" id="fouten"></div>
+      <h3>Snel naar</h3>
+      <div class="lijst">
+        <a class="knop breed" href="https://dashboard.vapi.ai" target="_blank" rel="noopener">Vapi (tegoed en gesprekken)</a>
+        <a class="knop breed" href="https://portal.telnyx.com" target="_blank" rel="noopener">Telnyx (nummers en tegoed)</a>
+        <a class="knop breed" href="https://vaklijn.com" target="_blank" rel="noopener">Je website</a>
+      </div>
+    </section>
+  </main>
+</div>
+
+<nav class="onder" id="onder" aria-label="Menu">
+  <div class="in">
+    <button data-tab="vandaag" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>Vandaag</button>
+    <button data-tab="klanten"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18.5 14.8c1.6.8 2.6 2.5 3 5.2"/></svg>Klanten</button>
+    <button data-tab="nieuw" class="plus"><span class="rond"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>Nieuw</button>
+    <button data-tab="systeem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>Systeem</button>
+  </div>
+</nav>
+
+<div id="paneel-houder"></div>
+
+<script>
+(function () {
+  'use strict';
+  var URL_APP = 'https://script.google.com/macros/s/AKfycbzlcJxCIQhaDJ-H_zvURLFWvDq9QqcTEqa3FUvgFOMkcCqAoXLt_dcNhkcrsWJ36FnWjg/exec';
+  var $ = function (id) { return document.getElementById(id); };
+  var teller = 0, data = null, filter = 'alle', laatsteLaad = 0;
+
+  // Geheime sleutel: uit de link (#k=...), anders uit het geheugen van dit toestel.
+  var K = '';
+  var m = /[#&]k=([0-9a-f]{16,64})/i.exec(location.hash);
+  try { if (m) localStorage.setItem('vaklijn-k', m[1]); K = m ? m[1] : (localStorage.getItem('vaklijn-k') || ''); } catch (e) { K = m ? m[1] : ''; }
+
+  function geenToegang() { $('app').hidden = true; $('onder').hidden = true; $('ververs').hidden = true; $('geen-toegang').hidden = false; }
+  if (!K) { geenToegang(); return; }
+
+  // Vraag aan de server via een <script>-tag (werkt overal, ook in Safari en als beginscherm-app).
+  function vraag(wat, d, klaar) {
+    var naam = 'vk_' + Date.now() + '_' + (teller++), el = document.createElement('script'), af = false;
+    var stop = function (r) {
+      if (af) return; af = true; clearTimeout(wacht);
+      try { delete window[naam]; } catch (e) { window[naam] = undefined; }
+      if (el.parentNode) el.parentNode.removeChild(el);
+      klaar(r);
+    };
+    var wacht = setTimeout(function () { stop(null); }, 30000);
+    window[naam] = function (r) { stop(r); };
+    el.onerror = function () { stop(null); };
+    el.src = URL_APP + '?actie=kantoor&wat=' + encodeURIComponent(wat) + '&k=' + encodeURIComponent(K) + '&cb=' + naam +
+      '&d=' + encodeURIComponent(JSON.stringify(d || {})) + '&_=' + Date.now();
+    document.body.appendChild(el);
+  }
+
+  // ---------- kleine hulpjes ----------
+  function el(tag, cls, tekst) { var e = document.createElement(tag); if (cls) e.className = cls; if (tekst != null) e.textContent = tekst; return e; }
+  var MAAND = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+  function datum(s) { var p = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); return p ? Number(p[3]) + ' ' + MAAND[Number(p[2]) - 1] : String(s || ''); }
+  function letters(n) { var w = String(n || '?').replace(/[^\p{L}\p{N} ]/gu, '').trim().split(/\s+/); return ((w[0] || '?')[0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase(); }
+  function mooi(nr) { var n = String(nr || '').replace(/[^+\d]/g, ''); if (/^\+31\d{9}$/.test(n)) n = '0' + n.slice(3);
+    if (/^06\d{8}$/.test(n)) return n.slice(0, 2) + ' ' + n.slice(2, 4) + ' ' + n.slice(4, 6) + ' ' + n.slice(6, 8) + ' ' + n.slice(8);
+    if (/^0\d{9}$/.test(n)) return n.slice(0, 3) + ' ' + n.slice(3, 6) + ' ' + n.slice(6); return String(nr || ''); }
+  function belLink(nr) { return 'tel:' + String(nr || '').replace(/[^+\d]/g, ''); }
+  var toastTimer;
+  function toast(t, fout) {
+    var oud = document.querySelector('.toast'); if (oud) oud.remove();
+    var e = el('div', 'toast' + (fout ? ' fout' : ''), t); document.body.appendChild(e);
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { e.remove(); }, 3800);
+  }
+  function groet() {
+    var u = new Date().getHours();
+    return (u < 6 ? 'Goedenacht' : u < 12 ? 'Goedemorgen' : u < 18 ? 'Goedemiddag' : 'Goedenavond') + ', Rayan';
+  }
+
+  // Status in gewone woorden + kleur
+  function klantStatus(k) {
+    if (k.status === 'gestopt') return { tekst: 'Gestopt', kleur: 'grijs', groep: 'gestopt' };
+    if (!k.actief) return { tekst: 'Gepauzeerd', kleur: 'geel', groep: 'aandacht' };
+    if (k.dagen != null && k.dagen < 0) return { tekst: 'Moet betalen', kleur: 'rood', groep: 'aandacht' };
+    if (k.status === 'wacht op nummer') return { tekst: 'Wacht op nummer', kleur: 'geel', groep: 'aandacht' };
+    if (k.status === 'doorschakelen') return { tekst: 'Moet nog doorschakelen', kleur: 'blauw', groep: 'aandacht' };
+    if (/^test/.test(k.status)) return { tekst: 'Test', kleur: 'grijs', groep: 'werkt' };
+    return { tekst: 'Werkt', kleur: 'groen', groep: 'werkt' };
+  }
+
+  // ---------- laden ----------
+  function laad(stil) {
+    $('ververs').classList.add('draait');
+    vraag('overzicht', {}, function (r) {
+      $('ververs').classList.remove('draait');
+      if (!r) { if (!stil) toast('Geen verbinding. Probeer het zo nog eens.', true); if (!data) $('bijgewerkt').textContent = 'Geen verbinding. Tik rechtsboven om opnieuw te proberen.'; return; }
+      if (!r.ok) { if (r.fout === 'geen toegang') { try { localStorage.removeItem('vaklijn-k'); } catch (e) {} geenToegang(); } else toast(r.fout || 'Er ging iets mis', true); return; }
+      data = r.data; laatsteLaad = Date.now();
+      teken();
+    });
+  }
+
+  function teken() {
+    var d = data;
+    $('groet').textContent = groet();
+    $('bijgewerkt').textContent = 'Bijgewerkt om ' + d.nu + ' · ' + d.klanten.filter(function (k) { return k.status !== 'gestopt'; }).length + ' klanten';
+
+    // status
+    var st = $('status'); st.textContent = '';
+    var aandacht = d.waarschuwingen.slice();
+    var box = el('div', 'status ' + (aandacht.length ? 'let' : 'goed'));
+    box.appendChild(el('div', 'ic', aandacht.length ? '!' : '✓'));
+    var tx = el('div');
+    if (aandacht.length) {
+      tx.appendChild(el('h2', '', aandacht.length === 1 ? '1 ding vraagt aandacht' : aandacht.length + ' dingen vragen aandacht'));
+      var ul = el('ul'); aandacht.forEach(function (w) { ul.appendChild(el('li', '', w)); }); tx.appendChild(ul);
+    } else {
+      tx.appendChild(el('h2', '', 'Alles werkt'));
+      tx.appendChild(el('p', '', 'De telefonistes nemen op en er zijn geen problemen.'));
+    }
+    box.appendChild(tx); st.appendChild(box);
+
+    // tegels
+    var tg = $('tegels'); tg.textContent = '';
+    [[d.vandaag, 'telefoontjes vandaag', ''], [d.spoedVandaag, 'spoed vandaag', d.spoedVandaag ? 'rood' : ''], [d.week, 'deze week', '']].forEach(function (t) {
+      var e = el('div', 'tegel ' + t[2]); e.appendChild(el('b', '', String(t[0]))); e.appendChild(el('span', '', t[1])); tg.appendChild(e);
+    });
+
+    tekenMeldingen(); tekenKlanten(); tekenSysteem();
+  }
+
+  function tekenMeldingen() {
+    var lijst = $('meldingen'); lijst.textContent = '';
+    var ms = data.meldingen;
+    $('aantal-meld').textContent = ms.length ? 'laatste ' + ms.length : '';
+    if (!ms.length) { var l = el('div', 'leeg'); l.appendChild(el('b', '', 'Nog geen telefoontjes')); l.appendChild(document.createTextNode('Zodra iemand een klant belt, zie je het hier.')); lijst.appendChild(l); return; }
+    ms.forEach(function (m) {
+      var k = el('div', 'kaart' + (m.spoed ? ' spoed' : ''));
+      var r = el('div', 'rij'), mid = el('div');
+      var bovenNaam = el('div', 'naam', m.naam || 'Onbekende beller');
+      mid.appendChild(bovenNaam);
+      var info = el('div', 'klein'); info.textContent = 'belde ' + m.klant; mid.appendChild(info);
+      r.appendChild(mid);
+      var rechts = el('div'); rechts.style.flex = 'none'; rechts.style.textAlign = 'right';
+      rechts.appendChild(el('div', 'tijd', m.vandaag ? 'vandaag ' + m.tijd : m.tijd));
+      if (m.spoed) { var p = el('span', 'pil rood', 'SPOED'); p.style.marginTop = '4px'; rechts.appendChild(p); }
+      else if (m.afspraak) { var p2 = el('span', 'pil groen', 'Afspraak'); p2.style.marginTop = '4px'; rechts.appendChild(p2); }
+      r.appendChild(rechts); k.appendChild(r);
+      if (m.probleem) k.appendChild(el('p', 'prob', m.probleem));
+      var ex = el('div', 'extra'); ex.hidden = true;
+      if (m.adres) ex.appendChild(el('div', '', '📍 ' + m.adres));
+      if (m.afspraak) ex.appendChild(el('div', '', '📅 ' + m.afspraak));
+      if (m.samenvatting) ex.appendChild(el('div', 'klein', m.samenvatting));
+      k.appendChild(ex);
+      var acties = el('div', 'acties');
+      if (m.telefoon) { var a = el('a', 'knop hoofd', '📞 Bel ' + mooi(m.telefoon)); a.href = belLink(m.telefoon); acties.appendChild(a); }
+      if (m.adres || m.samenvatting || m.afspraak) {
+        var meer = el('button', 'knop', 'Meer'); meer.type = 'button';
+        meer.onclick = function () { ex.hidden = !ex.hidden; meer.textContent = ex.hidden ? 'Meer' : 'Minder'; };
+        acties.appendChild(meer);
+      }
+      if (acties.childNodes.length) k.appendChild(acties);
+      lijst.appendChild(k);
+    });
+  }
+
+  function tekenKlanten() {
+    var lijst = $('klanten'); lijst.textContent = '';
+    var q = $('zoek').value.trim().toLowerCase();
+    var ks = data.klanten.filter(function (k) {
+      var s = klantStatus(k);
+      if (filter !== 'alle' && s.groep !== filter) return false;
+      return !q || (k.naam + ' ' + k.plaats + ' ' + k.vak + ' ' + k.email + ' ' + k.nummer).toLowerCase().indexOf(q) >= 0;
+    });
+    if (!ks.length) {
+      var l = el('div', 'leeg'); l.appendChild(el('b', '', data.klanten.length ? 'Niks gevonden' : 'Nog geen klanten'));
+      l.appendChild(document.createTextNode(data.klanten.length ? 'Probeer een ander woord of filter.' : 'Tik op Nieuw om je eerste klant toe te voegen.'));
+      lijst.appendChild(l); return;
+    }
+    ks.forEach(function (k) {
+      var s = klantStatus(k);
+      var b = el('button', 'kaart knopje'); b.type = 'button';
+      var r = el('div', 'rij'); r.appendChild(el('div', 'avatar', letters(k.naam)));
+      var mid = el('div'); mid.appendChild(el('div', 'naam', k.naam));
+      mid.appendChild(el('div', 'klein', [k.plaats, k.vak].filter(Boolean).join(' · ') || ' '));
+      r.appendChild(mid); r.appendChild(el('span', 'pil ' + s.kleur, s.tekst)); b.appendChild(r);
+      var onder = el('div', 'klein'); onder.style.marginTop = '8px';
+      var stukken = [];
+      if (k.gesprekken) stukken.push(k.gesprekken + (k.gesprekken === 1 ? ' telefoontje' : ' telefoontjes') + ' deze week');
+      if (k.dagen != null) stukken.push(k.dagen < 0 ? 'betaling ' + (-k.dagen) + ' dagen te laat' : 'betaald tot ' + datum(k.tot));
+      onder.textContent = stukken.join(' · ') || (k.nummer ? 'Nummer ' + k.nummer : '');
+      b.appendChild(onder);
+      b.onclick = function () { openKlant(k); };
+      lijst.appendChild(b);
+    });
+  }
+
+  function tekenSysteem() {
+    var d = data, s = $('systeem'); s.textContent = '';
+    [['Telnyx-tegoed', d.telnyx], ['Mails die je vandaag nog kunt sturen', String(d.mailOver)], ['Klanten in totaal', String(d.klanten.length)],
+      ['Code-versie', d.versie || '-']].forEach(function (r) {
+      var e = el('div', 'r'); e.appendChild(el('span', '', r[0])); e.appendChild(el('b', '', r[1])); s.appendChild(e);
+    });
+    var e2 = el('div', 'r'); e2.appendChild(el('span', '', 'Vapi-tegoed')); var a = el('a', '', 'Bekijk op Vapi'); a.href = 'https://dashboard.vapi.ai'; a.target = '_blank'; a.rel = 'noopener'; e2.appendChild(a); s.appendChild(e2);
+    var f = $('fouten'); f.textContent = '';
+    if (!d.fouten.length) { var l = el('div', 'leeg'); l.appendChild(el('b', '', 'Geen problemen 🎉')); l.appendChild(document.createTextNode('Alles liep de afgelopen 24 uur goed.')); f.appendChild(l); }
+    else d.fouten.slice(0, 15).forEach(function (x) {
+      var k = el('div', 'kaart'); var r = el('div', 'rij'); var mid = el('div'); mid.appendChild(el('div', 'naam', x.soort)); mid.appendChild(el('div', 'klein', x.melding));
+      r.appendChild(mid); r.appendChild(el('div', 'tijd', x.tijd)); k.appendChild(r); f.appendChild(k);
+    });
+  }
+
+  // ---------- klant-paneel ----------
+  function sluitPaneel() { $('paneel-houder').textContent = ''; document.body.style.overflow = ''; }
+  function openKlant(k) {
+    var s = klantStatus(k);
+    var h = $('paneel-houder'); h.textContent = '';
+    var waas = el('div', 'waas'); waas.onclick = sluitPaneel; h.appendChild(waas);
+    var p = el('div', 'paneel'); p.setAttribute('role', 'dialog'); p.setAttribute('aria-modal', 'true');
+    var inn = el('div', 'in'); p.appendChild(inn);
+    inn.appendChild(el('div', 'greep'));
+    var top = el('div', 'rij'); top.appendChild(el('div', 'avatar', letters(k.naam)));
+    var tm = el('div'); tm.appendChild(el('h2', '', k.naam)); top.appendChild(tm); inn.appendChild(top);
+    var pil = el('span', 'pil ' + s.kleur, s.tekst); pil.style.marginTop = '8px'; inn.appendChild(pil);
+
+    var g = el('div', 'gegevens');
+    [['Vaklijn-nummer', k.nummer || 'nog geen nummer'], ['Plaats', k.plaats], ['Vak', k.vak], ['E-mail', k.email], ['06-nummer', mooi(k.telefoon)],
+      ['Prijs', k.prijs ? '€ ' + k.prijs + ' per maand' : 'gratis'], ['Betaald tot', k.tot ? datum(k.tot) + (k.dagen < 0 ? ' (te laat!)' : '') : '-'],
+      ['Telefoontjes deze week', String(k.gesprekken)]].forEach(function (r) {
+      if (!r[1]) return; var e = el('div', 'r'); e.appendChild(el('span', '', r[0])); e.appendChild(el('b', '', r[1])); g.appendChild(e);
+    });
+    inn.appendChild(g);
+
+    var grid = el('div', 'grid');
+    if (k.status !== 'gestopt') {
+      grid.appendChild(actieKnop('✓ Heeft betaald (1 maand erbij)', 'knop groen breed', 'betaald', k));
+      grid.appendChild(k.actief ? actieKnop('⏸ Pauzeren', 'knop breed', 'pauze', k) : actieKnop('▶ Weer aanzetten', 'knop hoofd breed', 'aan', k));
+    }
+    var twee = el('div', 'twee');
+    if (k.telefoon) { var bel = el('a', 'knop', '📞 Bellen'); bel.href = belLink(k.telefoon); twee.appendChild(bel); }
+    if (k.email) { var ml = el('a', 'knop', '✉️ Mailen'); ml.href = 'mailto:' + k.email; twee.appendChild(ml); }
+    if (twee.childNodes.length) grid.appendChild(twee);
+    if (k.status !== 'gestopt') {
+      var stop = el('button', 'knop gevaar breed', 'Klant stoppen'); stop.type = 'button';
+      stop.onclick = function () {
+        if (stop.dataset.zeker !== 'ja') { stop.dataset.zeker = 'ja'; stop.textContent = 'Zeker weten? Tik nog een keer om te stoppen'; return; }
+        doe('stop', k, stop);
+      };
+      grid.appendChild(stop);
+    }
+    var dicht = el('button', 'knop breed', 'Sluiten'); dicht.type = 'button'; dicht.onclick = sluitPaneel; grid.appendChild(dicht);
+    inn.appendChild(grid);
+    h.appendChild(p); document.body.style.overflow = 'hidden';
+  }
+  function actieKnop(tekst, cls, wat, k) { var b = el('button', cls, tekst); b.type = 'button'; b.onclick = function () { doe(wat, k, b); }; return b; }
+  function doe(wat, k, knop) {
+    knop.disabled = true; var oud = knop.textContent; knop.textContent = 'Bezig…';
+    vraag(wat, { id: k.id }, function (r) {
+      knop.disabled = false; knop.textContent = oud;
+      if (!r) return toast('Geen verbinding. Probeer het opnieuw.', true);
+      if (!r.ok) return toast(r.fout || 'Dat lukte niet', true);
+      sluitPaneel(); toast(r.melding || 'Gelukt'); laad(true);
+    });
+  }
+
+  // ---------- nieuw ----------
+  function keuzesLaden() {
+    vraag('keuzes', {}, function (r) {
+      if (!r || !r.ok) return;
+      var v = $('vak'), w = $('werktijden'); v.textContent = ''; w.textContent = '';
+      r.vakken.forEach(function (x) { v.appendChild(el('option', '', x)); });
+      r.werktijden.forEach(function (x) { w.appendChild(el('option', '', x.replace('ma-vr', 'ma t/m vr').replace('za', 'zaterdag'))).value = x; });
+      if (!$('prijs').value) $('prijs').value = r.prijs;
+    });
+  }
+  $('form-nieuw').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var f = e.target, d = {};
+    Array.prototype.forEach.call(f.elements, function (x) { if (x.name) d[x.name] = x.value.trim(); });
+    var fout = $('nieuw-fout'); fout.hidden = true;
+    var mist = [];
+    if (d.naam.length < 2) mist.push('de bedrijfsnaam'); if (d.plaats.length < 2) mist.push('de plaats');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email)) mist.push('een goed e-mailadres');
+    if (String(d.spoednummer).replace(/\D/g, '').length < 10) mist.push('een goed 06-nummer');
+    if (mist.length) { fout.textContent = 'Vul nog in: ' + mist.join(', ') + '.'; fout.hidden = false; return; }
+    var knop = $('nieuw-knop'); knop.disabled = true; knop.textContent = 'Bezig met klaarzetten… (± 20 sec)';
+    vraag('nieuw', d, function (r) {
+      knop.disabled = false; knop.textContent = 'Klant toevoegen';
+      if (!r) { fout.textContent = 'Geen verbinding. Kijk zo bij Klanten of hij er toch in staat, voordat je het opnieuw probeert.'; fout.hidden = false; return; }
+      if (!r.ok) { fout.textContent = r.fout || 'Dat lukte niet.'; fout.hidden = false; return; }
+      f.reset(); keuzesLaden(); toast(r.melding || 'Klant toegevoegd'); kies('klanten'); laad(true);
+    });
+  });
+
+  // ---------- tabs ----------
+  function kies(tab) {
+    ['vandaag', 'klanten', 'nieuw', 'systeem'].forEach(function (t) {
+      $('tab-' + t).hidden = t !== tab;
+      var b = document.querySelector('[data-tab="' + t + '"]'); if (t === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll('[data-tab]').forEach(function (b) { b.addEventListener('click', function () { kies(b.getAttribute('data-tab')); }); });
+  document.querySelectorAll('#filters button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      filter = b.getAttribute('data-f');
+      document.querySelectorAll('#filters button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+      if (data) tekenKlanten();
+    });
+  });
+  $('zoek').addEventListener('input', function () { if (data) tekenKlanten(); });
+  $('ververs').addEventListener('click', function () { laad(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') sluitPaneel(); });
+  // Terug naar de app? Dan vanzelf verversen (na 1 minuut weg).
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - laatsteLaad > 60000) laad(true); });
+  setInterval(function () { if (!document.hidden) laad(true); }, 120000);
+
+  $('groet').textContent = groet();
+  laad(false); keuzesLaden();
+})();
+</script>
+</body>
+</html>

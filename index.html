@@ -432,16 +432,40 @@ if (BEDRIJF) {
 }
 const standaard = uitleg.textContent;
 const VARS = { bedrijf: BEDRIJF || 'Installatiebedrijf Demo', plaats: PLAATS || 'Roermond' };
-let vapi = null, bezig = false;
+let vapi = null, bezig = false, gehoord = false, stilTimer = null, laadBezig = null;
+// Microfoon eerst zelf checken: dan kunnen we de bezoeker precies vertellen wat hij moet doen.
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IN_APP = /FBAN|FBAV|FB_IAB|Instagram|LinkedInApp|Snapchat|musical_ly|TikTok|Line\//i.test(navigator.userAgent);
+const MIC_HULP = {
+  browser: 'Deze browser kan je microfoon niet gebruiken. Open vaklijn.com in ' + (IOS ? 'Safari' : 'Chrome') + ' en probeer het daar.',
+  geblokkeerd: IOS ? 'Je microfoon staat uit voor deze site. Tik links in de adresbalk op "aA" → Website-instellingen → Microfoon → Sta toe. Probeer het daarna opnieuw.'
+    : 'Je microfoon staat uit voor deze site. Tik op het slotje naast het adres → Microfoon → Toestaan. Probeer het daarna opnieuw.',
+  geen: 'We vinden geen microfoon. Probeer het op je telefoon, of sluit een headset aan.',
+  bezet: 'Je microfoon is bezet, bijvoorbeeld door een telefoongesprek of een andere app. Sluit dat en probeer het opnieuw.'
+};
+async function micCheck() {
+  if (IN_APP || !window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return 'browser';
+  try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach(t => t.stop()); return ''; }
+  catch (e) { const n = (e && e.name) || ''; return /NotAllowed|Security|Permission/i.test(n) ? 'geblokkeerd' : /NotFound|Overconstrained/i.test(n) ? 'geen' : /NotReadable|Abort/i.test(n) ? 'bezet' : 'geblokkeerd'; }
+}
+const NIET_GEHOORD = 'We hoorden je niet. Staat je geluid of microfoon uit, of gebruik je oortjes die niet goed verbonden zijn? Probeer het opnieuw en zeg iets zodra ze praat.';
 function zet(stand, t, u) { knop.dataset.stand = stand; tekst.textContent = t; knop.disabled = stand === 'laden'; uitleg.textContent = u || standaard; }
 const MELDPUNT = 'https://script.google.com/macros/s/AKfycbzlcJxCIQhaDJ-H_zvURLFWvDq9QqcTEqa3FUvgFOMkcCqAoXLt_dcNhkcrsWJ36FnWjg/exec';
-async function laad() {
+function laad() { return laadBezig || (laadBezig = laadEcht().catch(e => { laadBezig = null; throw e; })); }
+async function laadEcht() {
   const mod = await import('https://cdn.jsdelivr.net/npm/@vapi-ai/web@3.1.1/+esm');
   let V = mod.default; if (V && V.default) V = V.default;
   const v = new V(PUBLIEK);
-  v.on('call-start', () => { clearTimeout(wacht); bezig = true; zet('bezig', 'Ophangen', 'Je bent verbonden. Zeg gewoon wat er aan de hand is.'); });
-  v.on('message', m => { try { vang(m); } catch (e) {} });
-  v.on('call-end', () => { bezig = false; zet('', 'Nog een keer proberen'); toonMelding(); });
+  v.on('call-start', () => {
+    clearTimeout(wacht); bezig = true; gehoord = false; zet('bezig', 'Ophangen', 'Je bent verbonden. Zeg gewoon wat er aan de hand is.');
+    clearTimeout(stilTimer);
+    stilTimer = setTimeout(() => { if (bezig && !gehoord) uitleg.textContent = 'We horen je nog niet. Zeg iets, of kijk of je microfoon niet op stil staat.'; }, 12000);
+  });
+  v.on('message', m => {
+    try { if (m && m.type === 'transcript' && m.role === 'user' && String(m.transcript || '').trim()) { gehoord = true; if (bezig) uitleg.textContent = 'Je bent verbonden. Zeg gewoon wat er aan de hand is.'; } } catch (e) {}
+    try { vang(m); } catch (e) {}
+  });
+  v.on('call-end', () => { clearTimeout(stilTimer); const stil = bezig && !gehoord; bezig = false; zet('', 'Nog een keer proberen', stil ? NIET_GEHOORD : ''); toonMelding(); });
   v.on('error', e => { if (bezig) return; demoFout(e); }); // tijdens een lopend gesprek handelt call-end het af
   return v;
 }
@@ -479,11 +503,16 @@ function toonMelding() {
   const vak = $('jouw-melding'); vak.hidden = false;
   try { vak.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
 }
+['pointerenter', 'touchstart', 'focus'].forEach(t => knop.addEventListener(t, () => { laad().catch(() => {}); }, { once: true, passive: true }));
 knop.addEventListener('click', async () => {
   try {
     if (bezig && vapi) { vapi.stop(); return; }
     if (knop.dataset.stand === 'laden') return;
-    zet('laden', 'Verbinden…', 'Even geduld. Sta de microfoon toe als daarom gevraagd wordt.');
+    zet('laden', 'Microfoon…', 'Sta de microfoon toe als je browser daarom vraagt.');
+    laad().catch(() => {}); // alvast laden terwijl de bezoeker op "toestaan" tikt
+    const mic = await micCheck();
+    if (mic) { zet('', 'Opnieuw proberen', MIC_HULP[mic]); return; }
+    zet('laden', 'Verbinden…', 'Even geduld, ze neemt zo op.');
     clearTimeout(wacht);
     wacht = setTimeout(() => { if (knop.dataset.stand === 'laden') { try { vapi && vapi.stop(); } catch (e) {} bezig = false; zet('', 'Opnieuw proberen', 'Verbinden duurde te lang. Controleer je internet en probeer het opnieuw.'); } }, 25000);
     melding = null; afspraak = null; document.getElementById('jouw-melding').hidden = true;

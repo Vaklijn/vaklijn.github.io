@@ -131,6 +131,7 @@ function kantoorDoe(wat, d) {
   const id = String(d.id || '');
   const bestaat = function () { return alleKlanten().some(function (k) { return String(k.KLANT_ID) === id; }); };
   if (wat === 'overzicht') return { ok: true, data: dashboardGegevens(new Date()) };
+  if (wat === 'tegoed') return vapiTegoedInvullen(d.usd, d.autoReload === true || d.autoReload === 'ja');
   if (wat === 'betaald') { if (!bestaat()) return { ok: false, fout: 'Klant niet gevonden' }; markeerBetaald(id); return { ok: true, melding: 'Betaald gezet: een maand erbij.' }; }
   if (wat === 'pauze' || wat === 'aan') { if (!bestaat()) return { ok: false, fout: 'Klant niet gevonden' }; zetActief(id, wat === 'aan');
     return { ok: true, melding: wat === 'aan' ? 'Staat weer aan.' : 'Gepauzeerd: de telefoniste neemt op en zegt dat er wordt teruggebeld.' }; }
@@ -227,10 +228,11 @@ function dashboardGegevens(nu) {
   if (d.fouten.length >= 5) d.waarschuwingen.push(d.fouten.length + ' problemen in de laatste 24 uur: kijk bij Systeem');
   try {
     const v = JSON.parse(prop('VAPI_TEGOED') || 'null');
+    if (!v) d.waarschuwingen.push('Vul je Vapi-tegoed in (tab Systeem), dan waarschuwt het systeem je voordat het op is');
     if (v && isFinite(v.usd)) {
-      d.vapi = { usd: v.usd, autoReload: !!v.autoReload, status: v.status || '', tijd: v.tijd || '' };
+      d.vapi = { usd: v.usd, autoReload: !!v.autoReload, status: v.status || '', tijd: v.tijd || '', geschat: !!v.geschat };
       if (v.status && v.status !== 'active') d.waarschuwingen.push('Je Vapi-account staat op ' + v.status + ': telefonistes nemen niet op. Ga naar dashboard.vapi.ai → Billing');
-      else if (v.usd < AUTO.VAPI_MIN_TEGOED) d.waarschuwingen.push('Vapi-tegoed bijna op ($ ' + Number(v.usd).toFixed(2) + '): stort bij op dashboard.vapi.ai → Billing');
+      else if (v.usd < AUTO.VAPI_MIN_TEGOED && !(v.geschat && v.autoReload)) d.waarschuwingen.push('Vapi-tegoed bijna op ($ ' + Number(v.usd).toFixed(2) + '): stort bij op dashboard.vapi.ai → Billing');
       else if (!v.autoReload && v.usd < 20) d.waarschuwingen.push('Zet auto-reload aan bij Vapi (dashboard.vapi.ai → Billing), anders stopt alles als het tegoed op is');
     }
   } catch (err) { /* tegoed is extra */ }
@@ -627,25 +629,55 @@ function vapiTegoedOphalen() {
   const ar = sub.autoReloadPlan;
   return { usd: usd, autoReload: !!(ar && Number(ar.credits) > 0), status: String(sub.status || '') };
 }
+/**
+ * Vapi geeft het tegoed niet aan onze sleutel (401). Daarom: jij vult het bedrag 1 keer in (kantoor-app, tab Systeem),
+ * en elk uur trekt het systeem de kosten van alle gesprekken sinds dat moment eraf. Zo weet je het vóórdat het op is.
+ */
+function vapiTegoedSchatting() {
+  let h = null; try { h = JSON.parse(prop('VAPI_TEGOED_HAND') || 'null'); } catch (err) { h = null; }
+  if (!h || !isFinite(Number(h.usd)) || !h.tijd) return null;
+  const sinds = new Date(h.tijd), lijst = vapiGesprekken(sinds, new Date());
+  if (lijst === null) return { fout: 'gesprekken ophalen mislukt' };
+  let kosten = 0;
+  lijst.forEach(function (c) { if (Date.parse(c.createdAt) >= sinds.getTime()) kosten += Number(c.cost) || 0; });
+  return { usd: Number(h.usd) - kosten, autoReload: !!h.autoReload, status: 'active', geschat: true, kosten: kosten };
+}
+function vapiTegoedInvullen(usd, autoReload) {
+  const v = Number(String(usd).replace(',', '.'));
+  if (!isFinite(v) || v < 0 || v > 100000) return { ok: false, fout: 'Vul een bedrag in, bijvoorbeeld 12.50' };
+  zetProp('VAPI_TEGOED_HAND', JSON.stringify({ usd: Math.round(v * 100) / 100, autoReload: !!autoReload, tijd: new Date().toISOString() }));
+  wisProp('vapi-tegoed:' + vandaagTekst()); // nieuw bedrag: mag vandaag weer waarschuwen als het tóch laag is
+  try { vapiTegoedCheck(); } catch (err) { logFout('', 'vapi-tegoed', String(err && err.message || err), ''); }
+  return { ok: true, melding: 'Opgeslagen. Het systeem trekt vanaf nu de kosten van elk gesprek eraf en waarschuwt je op tijd.' };
+}
 function vapiTegoedCheck() {
   if (!prop('VAPI_KEY')) return 'geen sleutel';
-  const t = vapiTegoedOphalen(), dag = fmt(new Date(), 'yyyy-MM-dd');
-  // Alleen 'gelezen' of de foutcodes (geen bedragen): zo is van buitenaf te zien of het uitlezen werkt.
-  zetProp('VAPI_TEGOED_STAAT', (t.fout ? 'fout ' + t.fout : 'gelezen') + ' ' + new Date().toISOString().slice(0, 16));
-  if (t.fout) {
-    if (prop('VAPI_TEGOED_FOUT') !== dag) { zetProp('VAPI_TEGOED_FOUT', dag); logFout('', 'vapi-tegoed', 'tegoed niet uit te lezen: ' + t.fout, ''); }
-    return 'onbekend (' + t.fout + ')';
+  const dag = vandaagTekst();
+  let t = null;
+  // Rechtstreeks bij Vapi vragen: hooguit 1 keer per dag (onze sleutel mag het meestal niet zien)
+  if (prop('VAPI_TEGOED_API') !== dag) {
+    const api = vapiTegoedOphalen();
+    zetProp('VAPI_TEGOED_STAAT', (api.fout ? 'fout ' + api.fout : 'gelezen') + ' ' + new Date().toISOString().slice(0, 16));
+    if (api.fout) zetProp('VAPI_TEGOED_API', dag); else t = api;
   }
-  zetProp('VAPI_TEGOED', JSON.stringify({ usd: Math.round(t.usd * 100) / 100, autoReload: t.autoReload, status: t.status, tijd: new Date().toISOString() }));
+  if (!t) {
+    const s = vapiTegoedSchatting();
+    if (!s) { zetProp('VAPI_TEGOED', ''); return 'onbekend: vul je tegoed in'; }
+    if (s.fout) { if (prop('VAPI_TEGOED_FOUT') !== dag) { zetProp('VAPI_TEGOED_FOUT', dag); logFout('', 'vapi-tegoed', s.fout, ''); } return 'onbekend (' + s.fout + ')'; }
+    t = s;
+    zetProp('VAPI_TEGOED_STAAT', 'geschat ' + new Date().toISOString().slice(0, 16));
+  }
+  zetProp('VAPI_TEGOED', JSON.stringify({ usd: Math.round(t.usd * 100) / 100, autoReload: t.autoReload, status: t.status, geschat: !!t.geschat, tijd: new Date().toISOString() }));
   const bevroren = t.status && t.status !== 'active';
-  if (!bevroren && t.usd >= AUTO.VAPI_MIN_TEGOED) return 'ok';
+  if (!bevroren && (t.usd >= AUTO.VAPI_MIN_TEGOED || (t.geschat && t.autoReload))) return 'ok';
   const sleutel = 'vapi-tegoed:' + dag;
   if (prop(sleutel)) return 'al gemaild';
   zetProp(sleutel, '1');
-  beheerMail(bevroren ? '🚨 Vapi-account staat op ' + t.status + ': telefonistes nemen NIET op' : '🚨 Vapi-tegoed bijna op ($ ' + t.usd.toFixed(2) + ')', [
+  beheerMail(bevroren ? '🚨 Vapi-account staat op ' + t.status + ': telefonistes nemen NIET op' : '🚨 Vapi-tegoed bijna op (' + (t.geschat ? 'ongeveer ' : '') + '$ ' + Math.max(0, t.usd).toFixed(2) + ')', [
     bevroren ? 'Vapi heeft je account geblokkeerd (meestal een mislukte betaling).' : 'Is het tegoed op, dan neemt geen enkele telefoniste meer op. Ook de demo op de site werkt dan niet.',
     'Zo los je het op (2 minuten):', '1. Ga naar dashboard.vapi.ai en log in', '2. Billing → tegoed toevoegen (bijvoorbeeld $ 20)',
-    t.autoReload ? '3. Auto-reload staat al aan: kijk of je betaalkaart nog werkt.' : '3. Zet auto-reload aan, dan gebeurt dit nooit meer.']);
+    t.autoReload ? '3. Auto-reload staat al aan: kijk of je betaalkaart nog werkt.' : '3. Zet auto-reload aan, dan gebeurt dit nooit meer.',
+    t.geschat ? '4. Vul daarna het nieuwe bedrag in je kantoor-app in (tab Systeem → Vapi-tegoed).' : '']);
   return 'gemaild';
 }
 
@@ -1394,7 +1426,8 @@ function weekOverzicht(nu) {
       const t = {}; kl.forEach(function (k) { if (String(k.STATUS) === 'gestopt' || String(k.KLANT_ID) === 'TEST') return; const n = KANAAL_NAMEN[String(k.KANAAL || '')] || String(k.KANAAL || '') || 'onbekend'; t[n] = (t[n] || 0) + 1; });
       return Object.keys(t).map(function (n) { return n + ' ' + t[n]; }).join(', ') || 'nog niemand';
     })(),
-    'Vapi-kosten deze maand: $ ' + (function () { let s = 0; try { const m = JSON.parse(prop('KOSTEN_' + fmt(nu, 'yyyy-MM')) || '{}'); Object.keys(m).forEach(function (k) { s += Number(m[k].usd) || 0; }); } catch (err) { /* nog niks */ } return s.toFixed(2); })()]);
+    'Vapi-kosten deze maand: $ ' + (function () { let s = 0; try { const m = JSON.parse(prop('KOSTEN_' + fmt(nu, 'yyyy-MM')) || '{}'); Object.keys(m).forEach(function (k) { s += Number(m[k].usd) || 0; }); } catch (err) { /* nog niks */ } return s.toFixed(2); })(),
+    (function () { try { const v = JSON.parse(prop('VAPI_TEGOED') || 'null'); return v && isFinite(v.usd) ? 'Vapi-tegoed nu: $ ' + Number(v.usd).toFixed(2) + (v.autoReload ? ' (auto-reload aan)' : ' (auto-reload UIT: zet hem aan op dashboard.vapi.ai → Billing)') : 'Vapi-tegoed: nog niet uitgelezen'; } catch (err) { return 'Vapi-tegoed: nog niet uitgelezen'; } })()]);
 }
 
 function oudePropsOpruimen(nu) {

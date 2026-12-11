@@ -262,6 +262,8 @@ function markeerBetaald(id) {
   const basis = oud && oud > vandaag ? parseLokaal(oud, '12:00') : parseLokaal(vandaag, '12:00');
   zetKolom(id, 'BETAALD_TOT', fmt(plusMaand(basis), 'yyyy-MM-dd'));
   zetKolom(id, 'ACTIEF', 'ja');
+  // Eerste betaling van een klant die via een tip kwam? Dan krijgt de tipgever een maand gratis.
+  if (typeof verwijsBeloning === 'function') try { verwijsBeloning(alleKlanten().filter(function (x) { return String(x.KLANT_ID) === id; })[0]); } catch (err) { logFout(id, 'verwijzing', String(err && err.message || err), ''); }
   return klantenLijst();
 }
 
@@ -355,6 +357,7 @@ function maandOverzicht(klant) {
       ? 'Abonnement wijzigen of opzeggen? Dat kan hier: ' + PropertiesService.getScriptProperties().getProperty('STRIPE_PORTAAL')
       : 'Opzeggen? Stuur een WhatsApp naar 06 45 22 77 79 of antwoord op deze mail.',
     (typeof wijzigLink === 'function') ? 'Werktijden, 06-nummer of voorrijkosten veranderen? Dat kan hier: ' + wijzigLink(klant) : null,
+    (typeof verwijsTekst === 'function') ? (function () { try { return '\n' + verwijsTekst(klant); } catch (err) { return null; } })() : null,
   ]);
 }
 

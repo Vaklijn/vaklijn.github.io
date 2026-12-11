@@ -109,7 +109,7 @@ function nieuweKantoorLink(stil) {
 }
 
 /** Waar kwam een klant vandaan? Alleen korte, veilige woorden (flyer, google, persoonlijke-demo, ...). */
-const KANAAL_NAMEN = { flyer: 'flyer', google: 'Google', 'persoonlijke-demo': 'persoonlijke demo-link', vakpagina: 'vak-pagina op de site', 'via-via': 'via-via' };
+const KANAAL_NAMEN = { flyer: 'flyer', google: 'Google', 'persoonlijke-demo': 'persoonlijke demo-link', vakpagina: 'vak-pagina op de site', 'via-via': 'via-via', verwijzing: 'tip van een klant' };
 function kanaalVan(v) { return String(v || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 30); }
 
 /** Kantoor-app: alles via één geheime sleutel. Antwoordt als JSONP (werkt ook in Safari). */
@@ -198,7 +198,7 @@ function dashboardGegevens(nu) {
     const status = String(k.STATUS || (String(k.ACTIEF) === 'ja' ? 'actief' : 'pauze'));
     const tot = datumTekst(k.BETAALD_TOT);
     const dagen = tot ? Math.round((parseLokaal(tot, '12:00') - parseLokaal(vandaag, '12:00')) / 86400000) : null;
-    d.klanten.push({ id: id, actief: String(k.ACTIEF) === 'ja', email: String(k.NOTIFICATIE_DOEL || ''), telefoon: String(k.TELEFOON || '').replace(/^'/, ''), plaats: String(k.PLAATS || ''), vak: String(k.VAK || ''), prijs: Number(k.PRIJS) || 0, naam: namen[id], status: status, nummer: k.NUMMER ? mooiNummer(String(k.NUMMER).replace(/^'/, '')) : '', tot: tot, dagen: status === 'gestopt' ? null : dagen, gesprekken: perKlant[id] || 0, kosten: kostenMaand[id] || null, kanaal: KANAAL_NAMEN[String(k.KANAAL || '')] || String(k.KANAAL || ''), afwezig: (function () { const a = datumTekst(k.AFWEZIG_TOT); return a && a >= vandaag ? a : ''; })() });
+    d.klanten.push({ id: id, actief: String(k.ACTIEF) === 'ja', email: String(k.NOTIFICATIE_DOEL || ''), telefoon: String(k.TELEFOON || '').replace(/^'/, ''), plaats: String(k.PLAATS || ''), vak: String(k.VAK || ''), prijs: Number(k.PRIJS) || 0, naam: namen[id], status: status, nummer: k.NUMMER ? mooiNummer(String(k.NUMMER).replace(/^'/, '')) : '', tot: tot, dagen: status === 'gestopt' ? null : dagen, gesprekken: perKlant[id] || 0, kosten: kostenMaand[id] || null, kanaal: KANAAL_NAMEN[String(k.KANAAL || '')] || String(k.KANAAL || ''), verwezen: k.VERWEZEN_DOOR ? (namen[String(k.VERWEZEN_DOOR)] || String(k.VERWEZEN_DOOR)) : '', tiplink: status === 'gestopt' ? '' : (function () { try { return verwijsLink(k); } catch (err) { return ''; } })(), afwezig: (function () { const a = datumTekst(k.AFWEZIG_TOT); return a && a >= vandaag ? a : ''; })() });
     if (status === 'wacht op nummer') d.waarschuwingen.push(namen[id] + ' wacht op een nummer: koop er een bij Telnyx');
     if (status !== 'gestopt' && dagen != null && dagen < 0) d.waarschuwingen.push(namen[id] + ' moet nog betalen: stuur een Tikkie');
     const kk = kostenMaand[id], pr = Number(k.PRIJS) || 0;
@@ -330,10 +330,12 @@ function bevestig(token) {
   }
   zetProp('bev-klaar:' + token, JSON.stringify({ t: Date.now(), id: r.id }));
   wisProp('bev:' + token);
-  const kanaal = kanaalVan(d.kanaal);
+  let kanaal = kanaalVan(d.kanaal), verwijzer = null;
+  try { verwijzer = verwijsAanmelding(r.id, kanaal, d.email); if (verwijzer) kanaal = 'verwijzing'; } catch (err) { logFout(r.id || '', 'verwijzing', String(err && err.message || err), kanaal); }
+  if (/^ref-/.test(kanaal)) kanaal = 'via-via'; // onbekende of eigen code: wel via-via, geen beloning
   if (kanaal) try { zetKolom(r.id, 'KANAAL', kanaal); } catch (err) { logFout(r.id || '', 'kanaal', String(err && err.message || err), kanaal); }
   try { beheerMail('🆕 Nieuwe klant: ' + d.naam, ['Plaats: ' + d.plaats, 'Vak: ' + d.vak, 'E-mail: ' + d.email, 'Telefoon: ' + mooiNummer(normaliseerTelefoon(d.spoednummer)),
-    'Kwam via: ' + (KANAAL_NAMEN[kanaal] || kanaal || 'onbekend'),
+    'Kwam via: ' + (KANAAL_NAMEN[kanaal] || kanaal || 'onbekend') + (verwijzer ? ' (' + (verwijzer.KLANT_NAAM_KORT || verwijzer.KLANT_ID) + ')' : ''),
     r.nummer ? 'Nummer gekoppeld: ' + mooiNummer(r.nummer) : 'Nog geen nummer: de voorraad is leeg. Koop een nummer bij Telnyx, de rest gaat vanzelf.',
     'Je hoeft niks te doen.']); } catch (err) { logFout(r.id || '', 'mail', String(err && err.message || err), ''); }
   return { ok: true, titel: 'Gelukt! Je telefoniste staat aan',
@@ -1040,8 +1042,72 @@ function naGesprek(klantId) {
   zetKolom(klantId, 'EERSTE_GESPREK', fmt(new Date(), 'yyyy-MM-dd HH:mm'));
   if (String(k.STATUS) !== 'gestopt') zetKolom(klantId, 'STATUS', 'live');
   klantMail(k, 'Het werkt! Je eerste gesprek is binnen', { kleur: '#2e7d32', label: 'Gelukt', titel: 'Je telefoniste werkt',
-    tekst: ['Net kwam het eerste gesprek binnen. Vanaf nu neemt je telefoniste op als jij het druk hebt.', 'Na elk gesprek krijg je een mail met wie er belde en wat er aan de hand is.'] });
+    tekst: ['Net kwam het eerste gesprek binnen. Vanaf nu neemt je telefoniste op als jij het druk hebt.', 'Na elk gesprek krijg je een mail met wie er belde en wat er aan de hand is.'].concat((function () { try { return [verwijsTekst(k)]; } catch (err) { return []; } })()) });
   beheerMail('🎉 ' + (k.KLANT_NAAM_KORT || klantId) + ' is live', ['Het eerste gesprek is binnen. Het doorschakelen werkt.']);
+}
+
+// ===================== KLANT WERFT KLANT =====================
+/**
+ * Elke klant krijgt een eigen link (vaklijn.com/?ref=abc123). Meldt een collega zich daarmee aan en betaalt hij
+ * voor het eerst echt (niet de gratis maand), dan krijgt de klant die hem stuurde 1 maand gratis. Vanzelf, 1 keer per collega.
+ */
+function verwijsCode(k) {
+  const oud = String(k.VERWIJS_CODE || '');
+  if (/^[a-z0-9]{6}$/.test(oud)) return oud;
+  let c = '';
+  const bezet = {}; alleKlanten().forEach(function (x) { bezet[String(x.VERWIJS_CODE || '')] = 1; });
+  do { c = Utilities.getUuid().replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 6); } while (bezet[c]);
+  zetKolom(String(k.KLANT_ID), 'VERWIJS_CODE', c);
+  return c;
+}
+function verwijsLink(k) { return 'https://vaklijn.com/?ref=' + verwijsCode(k); }
+function verwijsTekst(k) {
+  return 'Ken je een collega die ook telefoontjes mist? Stuur hem jouw link: ' + verwijsLink(k) + ' . Wordt hij klant, dan is jouw volgende maand gratis.';
+}
+/** Bij aanmelden: hoort de code bij een bestaande klant (en niet bij hemzelf)? Dan onthouden wie hem stuurde. */
+function verwijsAanmelding(nieuwId, kanaal, email) {
+  const m = /^ref-([a-z0-9]{6})$/.exec(String(kanaal || ''));
+  if (!m) return null;
+  const v = alleKlanten().filter(function (x) { return String(x.VERWIJS_CODE || '') === m[1]; })[0];
+  if (!v || String(v.KLANT_ID) === String(nieuwId) || String(v.STATUS) === 'gestopt') return null;
+  const zelfde = String(v.NOTIFICATIE_DOEL || '').toLowerCase().split(',').map(function (s) { return s.trim(); }).indexOf(String(email || '').toLowerCase().trim()) >= 0;
+  if (zelfde) return null; // jezelf aanbevelen telt niet
+  zetKolom(String(nieuwId), 'VERWEZEN_DOOR', String(v.KLANT_ID));
+  try {
+    const nieuw = vindKlant(String(nieuwId));
+    klantMail(v, 'Bedankt voor je tip!', { kleur: '#2e7d32', label: 'Bedankt', titel: 'Je collega heeft zich aangemeld',
+      tekst: [(nieuw && (nieuw.KLANT_NAAM_KORT || nieuw.KLANT_NAAM) || 'Een collega') + ' heeft zich via jouw link aangemeld.',
+        'Betaalt hij na zijn gratis maand, dan krijg jij automatisch een maand gratis. Je hoeft niks te doen.'] });
+  } catch (err) { logFout(String(v.KLANT_ID), 'verwijzing', 'bedankmail: ' + String(err && err.message || err), ''); }
+  return v;
+}
+/** Nieuwe klant betaalt voor het eerst: beloon wie hem stuurde (1 keer). */
+function verwijsBeloning(k) {
+  if (!k || !k.VERWEZEN_DOOR || String(k.VERWIJS_BELOOND || '')) return 'niets';
+  zetKolom(String(k.KLANT_ID), 'VERWIJS_BELOOND', vandaagTekst()); // eerst noteren: zo nooit 2x
+  const v = vindKlant(String(k.VERWEZEN_DOOR)), naam = k.KLANT_NAAM_KORT || k.KLANT_NAAM || k.KLANT_ID;
+  if (!v || String(v.STATUS) === 'gestopt') { beheerMail('ℹ️ Verwijzing zonder beloning', [naam + ' betaalt nu, maar de klant die hem stuurde is gestopt. Er is niks gegeven.']); return 'verwijzer weg'; }
+  const prijs = Number(v.PRIJS) || AUTO.PRIJS;
+  let hoe = '';
+  if (stripeAan() && v.STRIPE_KLANT) {
+    const res = UrlFetchApp.fetch('https://api.stripe.com/v1/customers/' + encodeURIComponent(String(v.STRIPE_KLANT)) + '/balance_transactions', {
+      method: 'post', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + prop('STRIPE_SLEUTEL') },
+      payload: { amount: String(-Math.round(prijs * 100)), currency: 'eur', description: 'Vaklijn: maand gratis, bedankt voor de tip (' + naam + ')' } });
+    if (res.getResponseCode() === 200) hoe = 'Stripe-tegoed van € ' + prijs + ' (de volgende rekening is € 0)';
+    else logFout(String(v.KLANT_ID), 'verwijzing', 'Stripe-tegoed mislukt: ' + res.getResponseCode(), res.getContentText().slice(0, 300));
+  }
+  if (!hoe) {
+    const oud = datumTekst(v.BETAALD_TOT), vandaag = vandaagTekst();
+    const basis = parseLokaal(oud && oud > vandaag ? oud : vandaag, '12:00');
+    const nieuw = fmt(plusMaand(basis), 'yyyy-MM-dd');
+    zetKolom(String(v.KLANT_ID), 'BETAALD_TOT', nieuw);
+    hoe = 'betaald tot ' + nieuw + (stripeAan() && v.STRIPE_KLANT ? ' (let op: Stripe lukte niet, geef hem zelf € ' + prijs + ' korting in Stripe)' : '');
+  }
+  klantMail(v, 'Je volgende maand is gratis!', { kleur: '#2e7d32', label: 'Cadeautje', titel: 'Bedankt voor je tip',
+    tekst: [naam + ' is via jou klant geworden. Daarom is jouw volgende maand Vaklijn gratis. Je hoeft niks te doen.',
+      'Nog een collega? Elke collega die klant wordt, levert je weer een gratis maand op: ' + verwijsLink(v)] });
+  beheerMail('🎁 Maand gratis voor ' + (v.KLANT_NAAM_KORT || v.KLANT_ID), [naam + ' kwam via zijn tip en betaalt nu.', 'Gegeven: ' + hoe]);
+  return 'beloond';
 }
 
 // ===================== 4. BETALEN (Stripe) =====================
@@ -1104,6 +1170,7 @@ function verwerkStripe(type, o) {
     if (!k) { zetProp('stripe-wacht:' + o.customer, tot); return; } // betaling kwam eerder binnen dan de koppeling
     zetKolom(k.KLANT_ID, 'BETAALD_TOT', tot);
     if (String(k.STATUS) !== 'gestopt') zetKolom(k.KLANT_ID, 'ACTIEF', 'ja');
+    if (Number(o.amount_paid) > 0) try { verwijsBeloning(vindKlant(String(k.KLANT_ID))); } catch (err) { logFout(String(k.KLANT_ID), 'verwijzing', String(err && err.message || err), ''); }
     return;
   }
   if (type === 'invoice.payment_failed') {

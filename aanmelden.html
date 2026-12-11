@@ -78,6 +78,8 @@
 (function () {
   var URL_APP = 'https://script.google.com/macros/s/AKfycbzlcJxCIQhaDJ-H_zvURLFWvDq9QqcTEqa3FUvgFOMkcCqAoXLt_dcNhkcrsWJ36FnWjg/exec';
   var f = document.getElementById('formulier'), knop = document.getElementById('knop'), fout = document.getElementById('fout');
+  // Kwam je via een vak-pagina (bijv. loodgieter.html)? Dan staat je vak al goed.
+  try { var pv = new URLSearchParams(location.search).get('vak'); if (pv && Array.prototype.some.call(f.vak.options, function (o) { return o.value === pv; })) f.vak.value = pv; } catch (e) { /* oude browser: kies zelf */ }
   function toonFout(t) { fout.textContent = t; fout.hidden = false; fout.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   function controle(d) {
     var uit = [];

@@ -1,0 +1,79 @@
+# Waakhond: kijkt elk uur van buitenaf of Vaklijn nog leeft.
+# Werkt alles niet? Dan maakt hij een melding (issue) aan. GitHub mailt die naar jou.
+# Weer in orde? Dan sluit hij de melding zelf.
+name: Waakhond
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: read
+
+concurrency:
+  group: waakhond
+  cancel-in-progress: false
+
+jobs:
+  kijk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Controleer Vaklijn
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EXEC: https://script.google.com/macros/s/AKfycbzlcJxCIQhaDJ-H_zvURLFWvDq9QqcTEqa3FUvgFOMkcCqAoXLt_dcNhkcrsWJ36FnWjg/exec
+        run: |
+          set -u
+          problemen=""
+          # 1. Antwoordt het systeem? Drie pogingen, zodat een kort haperen geen vals alarm geeft.
+          data=""
+          for poging in 1 2 3; do
+            data=$(curl -sL --max-time 60 "$EXEC" || true)
+            if echo "$data" | jq -e '.ok == true' >/dev/null 2>&1; then break; fi
+            data=""; sleep 60
+          done
+          nu=$(date -u +%s)
+          leeftijd() { # minuten sinds een tijd, of 99999 als die er niet is
+            local t; t=$(echo "$data" | jq -r ".$1 // \"\"")
+            if [ -z "$t" ]; then echo 99999; else echo $(( (nu - $(date -u -d "$t" +%s)) / 60 )); fi
+          }
+          if [ -z "$data" ]; then
+            problemen="- Het systeem antwoordt niet (3 keer geprobeerd). Telefonistes kunnen dan geen afspraken maken of meldingen doorgeven."
+          else
+            r=$(leeftijd ronde); u=$(leeftijd updater); z=$(echo "$data" | jq -r '.zelftest // ""')
+            tekst() { if [ "$1" -ge 99999 ]; then echo "nog nooit"; else echo "al $1 minuten niet"; fi; }
+            [ "$r" -gt 180 ] && problemen="$problemen
+          - De uurronde heeft $(tekst "$r") gedraaid (hoort elk uur). Gemiste gesprekken, mail-wachtrij en tegoed-checks liggen dan stil."
+            [ "$u" -gt 60 ] && problemen="$problemen
+          - De automatische updater heeft $(tekst "$u") gedraaid (hoort elke 10 minuten)."
+            case "$z" in fout*) problemen="$problemen
+          - De dagelijkse zelftest is mislukt ($z).";; esac
+          fi
+          # 2. Doet de website het?
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 https://vaklijn.com/ || echo 000)
+          [ "$code" != "200" ] && problemen="$problemen
+          - De website vaklijn.com geeft code $code in plaats van 200."
+
+          open=$(gh issue list --state open --search "Waakhond in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$problemen" ]; then
+            echo "PROBLEEM:"; echo "$problemen"
+            if [ -z "$open" ]; then
+              body=$(printf '%s\n\n%s\n\n%s\n%s\n%s\n\n%s' \
+                "De waakhond ziet een probleem:" "$problemen" \
+                "**Wat je kunt doen:**" \
+                "1. Open de spreadsheet. Staat er een rode melding of vraagt Google om toestemming? Klik die weg met Toestaan." \
+                "2. Kijk in het tabblad Fouten wat er misging." \
+                "Is het opgelost, dan sluit de waakhond deze melding binnen een uur zelf. cc @Vaklijn")
+              gh issue create --title "🚨 Waakhond: Vaklijn heeft een probleem" --body "$body"
+            fi
+            exit 1
+          else
+            echo "Alles goed."
+            if [ -n "$open" ]; then
+              gh issue close "$open" --comment "✅ Alles werkt weer. De waakhond heeft dit zelf gesloten."
+            fi
+          fi

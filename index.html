@@ -60,6 +60,7 @@ h2 { font: 600 clamp(26px, 5.5vw, 32px)/1.15 var(--kop); letter-spacing: -0.01em
 h3 { font: 700 17px/1.35 var(--tekst); }
 p { margin: 0; }
 .zacht { color: var(--zacht); }
+.tip { background: var(--navy-zacht); color: var(--navy); border-radius: 10px; padding: 10px 14px; margin: 0 0 14px; font-weight: 600; }
 .oog { font: 700 12px var(--tekst); letter-spacing: .14em; text-transform: uppercase; color: var(--koper); }
 
 /* kop */
@@ -198,6 +199,8 @@ footer { margin-top: 28px; line-height: 1.9; font-size: 13px; color: var(--zacht
   <main id="home">
 
   <div class="held">
+    <p class="tip" id="tip" hidden>👋 Een collega raadde je Vaklijn aan. Probeer hieronder gratis de demo.</p>
+    <script>try { if (/^[a-z0-9]{6}$/i.test(new URLSearchParams(location.search).get('ref') || '')) document.getElementById('tip').hidden = false; } catch (e) {}</script>
     <span class="oog">Voor vakmensen die geen klant willen missen</span>
     <h1>Jij werkt.<br>Vaklijn neemt op.</h1>
     <p class="lead">Sta je op een dak of onder een gootsteen? Vaklijn beantwoordt je telefoon vriendelijk in het Nederlands, noteert wat de klant nodig heeft en mailt het direct naar je.</p>
@@ -346,6 +349,7 @@ footer { margin-top: 28px; line-height: 1.9; font-size: 13px; color: var(--zacht
       <li>Daarna kost Vaklijn € 99 per maand. Je betaalt vooraf, per maand, automatisch via onze betaalpartner Stripe (bijvoorbeeld met iDEAL, automatische incasso of creditcard). Je krijgt elke maand een factuur per mail.</li>
       <li>Lukt een betaling niet, dan proberen we het nog een paar keer en krijg je een mail. Lukt het dan nog niet, of zet je na de gratis maand geen betaling klaar, dan stopt Vaklijn vanzelf. Je krijgt daarover altijd eerst een mail.</li>
       <li>Een prijswijziging melden we minstens één maand van tevoren. Je mag dan opzeggen.</li>
+      <li>Tip een collega: als klant krijg je een eigen link. Meldt een collega zich via die link aan en betaalt hij na zijn gratis maand, dan is jouw volgende maand gratis. Dit geldt één keer per collega, alleen voor een ander bedrijf dan dat van jezelf, en je kunt het niet omruilen voor geld.</li>
     </ul>
 
     <h2>4. Opzeggen</h2>

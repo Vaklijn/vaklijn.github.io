@@ -469,12 +469,21 @@ nav.onder .plus svg { width: 24px; height: 24px; }
     var g = el('div', 'gegevens');
     [['Vaklijn-nummer', k.nummer || 'nog geen nummer'], ['Plaats', k.plaats], ['Vak', k.vak], ['E-mail', k.email], ['06-nummer', mooi(k.telefoon)],
       ['Prijs', k.prijs ? '€ ' + k.prijs + ' per maand' : 'gratis'], ['Betaald tot', k.tot ? datum(k.tot) + (k.dagen < 0 ? ' (te laat!)' : '') : '-'],
-      ['Afwezig tot en met', k.afwezig ? datum(k.afwezig) : ''], ['Telefoontjes deze week', String(k.gesprekken)], ['Kwam via', k.kanaal || ''],
+      ['Afwezig tot en met', k.afwezig ? datum(k.afwezig) : ''], ['Telefoontjes deze week', String(k.gesprekken)], ['Kwam via', (k.kanaal || '') + (k.verwezen ? ' (' + k.verwezen + ')' : '')], ['Tip-link van deze klant', k.tiplink || ''],
       ['Gesprekskosten deze maand', k.kosten ? '$ ' + Number(k.kosten.usd).toFixed(2) + ' · ' + k.kosten.n + ' gesprekken · ' + Math.round(k.kosten.min) + ' min' : ''],
       ['Winst deze maand (ongeveer)', k.kosten && k.prijs ? '€ ' + Math.round(k.prijs - k.kosten.usd * 0.95) : '']].forEach(function (r) {
       if (!r[1]) return; var e = el('div', 'r'); e.appendChild(el('span', '', r[0])); e.appendChild(el('b', '', r[1])); g.appendChild(e);
     });
     inn.appendChild(g);
+    if (k.tiplink) {
+      var kb = el('button', 'knop breed', '📋 Kopieer tip-link (collega wordt klant = maand gratis)'); kb.type = 'button'; kb.style.marginTop = '10px';
+      kb.onclick = function () {
+        var tekst = 'Ken je een collega die ook telefoontjes mist? Stuur hem deze link: ' + k.tiplink + ' . Wordt hij klant, dan is jouw volgende maand gratis.';
+        var klaar = function () { kb.textContent = '✅ Gekopieerd: plak hem in WhatsApp'; };
+        try { navigator.clipboard.writeText(tekst).then(klaar, function () { window.prompt('Kopieer deze tekst:', tekst); }); } catch (e) { window.prompt('Kopieer deze tekst:', tekst); }
+      };
+      inn.appendChild(kb);
+    }
 
     var zijn = (data.meldingen || []).filter(function (m) { return m.kid === k.id; }).slice(0, 5);
     if (zijn.length) {

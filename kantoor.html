@@ -437,7 +437,8 @@ nav.onder .plus svg { width: 24px; height: 24px; }
   function tekenSysteem() {
     var d = data, s = $('systeem'); s.textContent = '';
     [['Telnyx-tegoed', d.telnyx], ['Mails die je vandaag nog kunt sturen', String(d.mailOver)], ['Klanten in totaal', String(d.klanten.length)],
-      ['Code-versie', d.versie || '-']].concat(d.systeem ? [
+      ['Code-versie', d.versie || '-']].concat(d.kosten ? [
+      ['Vapi-kosten ' + d.kosten.maand + ' (t/m gisteren)', '$ ' + Number(d.kosten.totaal).toFixed(2) + (d.kosten.demo ? ' · waarvan demo $ ' + Number(d.kosten.demo).toFixed(2) : '')]] : []).concat(d.systeem ? [
       ['Zelftest', !d.systeem.zelftest ? 'nog niet gedraaid' : /^ok/.test(d.systeem.zelftest) ? '✅ goed (' + d.systeem.zelftest.slice(3) + ')' : '❌ mislukt (' + d.systeem.zelftest.slice(5) + ')'],
       ['Laatste uurronde', d.systeem.ronde === null ? 'nog niet' : d.systeem.ronde + ' min geleden'],
       ['Laatste update-check', d.systeem.updater === null ? 'nog niet' : d.systeem.updater + ' min geleden']] : []).forEach(function (r) {
@@ -468,7 +469,9 @@ nav.onder .plus svg { width: 24px; height: 24px; }
     var g = el('div', 'gegevens');
     [['Vaklijn-nummer', k.nummer || 'nog geen nummer'], ['Plaats', k.plaats], ['Vak', k.vak], ['E-mail', k.email], ['06-nummer', mooi(k.telefoon)],
       ['Prijs', k.prijs ? '€ ' + k.prijs + ' per maand' : 'gratis'], ['Betaald tot', k.tot ? datum(k.tot) + (k.dagen < 0 ? ' (te laat!)' : '') : '-'],
-      ['Afwezig tot en met', k.afwezig ? datum(k.afwezig) : ''], ['Telefoontjes deze week', String(k.gesprekken)]].forEach(function (r) {
+      ['Afwezig tot en met', k.afwezig ? datum(k.afwezig) : ''], ['Telefoontjes deze week', String(k.gesprekken)],
+      ['Gesprekskosten deze maand', k.kosten ? '$ ' + Number(k.kosten.usd).toFixed(2) + ' · ' + k.kosten.n + ' gesprekken · ' + Math.round(k.kosten.min) + ' min' : ''],
+      ['Winst deze maand (ongeveer)', k.kosten && k.prijs ? '€ ' + Math.round(k.prijs - k.kosten.usd * 0.95) : '']].forEach(function (r) {
       if (!r[1]) return; var e = el('div', 'r'); e.appendChild(el('span', '', r[0])); e.appendChild(el('b', '', r[1])); g.appendChild(e);
     });
     inn.appendChild(g);

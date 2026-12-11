@@ -166,6 +166,10 @@ function dashboardGegevens(nu) {
   const vandaag = fmt(nu, 'yyyy-MM-dd'), weekGrens = new Date(nu.getTime() - 7 * 86400000), dagGrens = new Date(nu.getTime() - 86400000);
   const d = { waarschuwingen: [], klanten: [], meldingen: [], fouten: [], vandaag: 0, spoedVandaag: 0, week: 0, telnyx: '-', mailOver: '-', nu: fmt(nu, 'HH:mm'), versie: prop('CODE_VERSIE') };
   const perKlant = {}, namen = {};
+  let kostenMaand = {}; try { kostenMaand = JSON.parse(prop('KOSTEN_' + fmt(nu, 'yyyy-MM')) || '{}') || {}; } catch (err) { kostenMaand = {}; }
+  d.kosten = { maand: ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'][Number(fmt(nu, 'M')) - 1], totaal: 0, demo: (kostenMaand.DEMO && kostenMaand.DEMO.usd) || 0 };
+  Object.keys(kostenMaand).forEach(function (k) { d.kosten.totaal += Number(kostenMaand[k].usd) || 0; });
+  d.kosten.totaal = Math.round(d.kosten.totaal * 100) / 100;
   const klanten = alleKlanten();
   klanten.forEach(function (k) { namen[String(k.KLANT_ID)] = String(k.KLANT_NAAM_KORT || k.KLANT_NAAM || k.KLANT_ID); });
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -189,9 +193,12 @@ function dashboardGegevens(nu) {
     const status = String(k.STATUS || (String(k.ACTIEF) === 'ja' ? 'actief' : 'pauze'));
     const tot = datumTekst(k.BETAALD_TOT);
     const dagen = tot ? Math.round((parseLokaal(tot, '12:00') - parseLokaal(vandaag, '12:00')) / 86400000) : null;
-    d.klanten.push({ id: id, actief: String(k.ACTIEF) === 'ja', email: String(k.NOTIFICATIE_DOEL || ''), telefoon: String(k.TELEFOON || '').replace(/^'/, ''), plaats: String(k.PLAATS || ''), vak: String(k.VAK || ''), prijs: Number(k.PRIJS) || 0, naam: namen[id], status: status, nummer: k.NUMMER ? mooiNummer(String(k.NUMMER).replace(/^'/, '')) : '', tot: tot, dagen: status === 'gestopt' ? null : dagen, gesprekken: perKlant[id] || 0, afwezig: (function () { const a = datumTekst(k.AFWEZIG_TOT); return a && a >= vandaag ? a : ''; })() });
+    d.klanten.push({ id: id, actief: String(k.ACTIEF) === 'ja', email: String(k.NOTIFICATIE_DOEL || ''), telefoon: String(k.TELEFOON || '').replace(/^'/, ''), plaats: String(k.PLAATS || ''), vak: String(k.VAK || ''), prijs: Number(k.PRIJS) || 0, naam: namen[id], status: status, nummer: k.NUMMER ? mooiNummer(String(k.NUMMER).replace(/^'/, '')) : '', tot: tot, dagen: status === 'gestopt' ? null : dagen, gesprekken: perKlant[id] || 0, kosten: kostenMaand[id] || null, afwezig: (function () { const a = datumTekst(k.AFWEZIG_TOT); return a && a >= vandaag ? a : ''; })() });
     if (status === 'wacht op nummer') d.waarschuwingen.push(namen[id] + ' wacht op een nummer: koop er een bij Telnyx');
     if (status !== 'gestopt' && dagen != null && dagen < 0) d.waarschuwingen.push(namen[id] + ' moet nog betalen: stuur een Tikkie');
+    const kk = kostenMaand[id], pr = Number(k.PRIJS) || 0;
+    if (status !== 'gestopt' && kk && pr > 0 && Number(kk.usd) > pr * 0.6)
+      d.waarschuwingen.push(namen[id] + ' kost deze maand al ongeveer $ ' + Math.round(kk.usd) + ' aan gesprekken, terwijl je € ' + pr + ' vraagt. Kijk of dat klopt (veel spam of lange gesprekken?)');
   });
   const fs = ss.getSheetByName(TAB.FOUTEN);
   if (fs && fs.getLastRow() > 1) {
@@ -483,9 +490,8 @@ function vapiGesprekkenOpruimen(nu) {
  */
 function gesprekkenNalopen(nu) {
   nu = nu || new Date();
-  const r = vapi('get', '/call?limit=100&createdAtGt=' + encodeURIComponent(new Date(nu.getTime() - 26 * 3600000).toISOString()));
-  if (r.code !== 200) return -1;
-  const lijst = Array.isArray(r.body) ? r.body : ((r.body && r.body.results) || []);
+  const lijst = vapiGesprekken(new Date(nu.getTime() - 26 * 3600000), nu);
+  if (!lijst) return -1;
   const perAssistent = {};
   // Niet voor gestopte klanten: die krijgen via de gewone weg ook geen meldingen meer. Gepauzeerd telt wel mee.
   alleKlanten().forEach(function (k) { if (k.VAPI_ASSISTANT_ID && String(k.KLANT_ID) !== 'TEST' && String(k.STATUS) !== 'gestopt') perAssistent[String(k.VAPI_ASSISTANT_ID)] = String(k.KLANT_ID); });
@@ -508,6 +514,65 @@ function gesprekkenNalopen(nu) {
   });
   if (gered) logFout('', 'nagelopen', gered + (gered === 1 ? ' gesprek' : ' gesprekken') + ' kwam niet vanzelf binnen en is alsnog verwerkt en gemaild', '');
   return gered;
+}
+
+/**
+ * Alle gesprekken tussen twee tijden, ook als het er meer dan 100 zijn (Vapi geeft er max 100 per keer).
+ * Geeft null als Vapi niet goed antwoordt.
+ */
+function vapiGesprekken(van, tot) {
+  const alles = [], gezien = {};
+  let grens = tot;
+  for (let pagina = 0; pagina < 30; pagina++) {
+    const r = vapi('get', '/call?limit=100&createdAtGe=' + encodeURIComponent(van.toISOString()) + '&createdAtLt=' + encodeURIComponent(grens.toISOString()));
+    if (r.code !== 200) return pagina ? alles : null;
+    const lijst = Array.isArray(r.body) ? r.body : ((r.body && r.body.results) || []);
+    let oudste = null;
+    lijst.forEach(function (c) {
+      if (!c || !c.id || gezien[c.id]) return; gezien[c.id] = 1; alles.push(c);
+      const t = new Date(c.createdAt); if (!isNaN(t.getTime()) && (!oudste || t < oudste)) oudste = t;
+    });
+    if (lijst.length < 100 || !oudste || oudste >= grens) break;
+    grens = oudste;
+  }
+  return alles;
+}
+
+/**
+ * Wat kosten de gesprekken per klant? Elke dag de kosten van gisteren optellen (Vapi rekent in dollars).
+ * Zo zie je in de kantoor-app of een klant winst oplevert. Lukt het niet, dan het volgende uur opnieuw.
+ */
+function kostenBijhouden(nu) {
+  nu = nu || new Date();
+  const gisteren = fmt(new Date(nu.getTime() - 86400000), 'yyyy-MM-dd');
+  const laatste = prop('KOSTEN_DAG');
+  if (laatste >= gisteren) return 'al gedaan';
+  // Eerste keer: vanaf de 1e van deze maand. Een gemiste dag (Vapi plat) wordt later alsnog geteld.
+  let dag = laatste ? fmt(new Date(parseLokaal(laatste, '12:00').getTime() + 86400000), 'yyyy-MM-dd') : gisteren.slice(0, 8) + '01';
+  const perAssistent = {};
+  alleKlanten().forEach(function (k) { if (k.VAPI_ASSISTANT_ID) perAssistent[String(k.VAPI_ASSISTANT_ID)] = String(k.KLANT_ID); });
+  perAssistent[AUTO.DEMO_ASSISTENT] = 'DEMO';
+  let geteld = 0;
+  for (let i = 0; i < 40 && dag <= gisteren; i++) {
+    const volgende = fmt(new Date(parseLokaal(dag, '12:00').getTime() + 86400000), 'yyyy-MM-dd');
+    const lijst = vapiGesprekken(parseLokaal(dag, '00:00'), parseLokaal(volgende, '00:00'));
+    if (!lijst) return geteld ? geteld + ' gesprekken geteld, rest later' : 'Vapi antwoordt niet';
+    const sleutel = 'KOSTEN_' + dag.slice(0, 7);
+    let maand = {}; try { maand = JSON.parse(prop(sleutel) || '{}') || {}; } catch (err) { maand = {}; }
+    lijst.forEach(function (c) {
+      const id = perAssistent[String(c.assistantId || '')] || 'OVERIG';
+      const m = maand[id] || (maand[id] = { usd: 0, min: 0, n: 0 });
+      m.usd = Math.round((m.usd + (Number(c.cost) || 0)) * 10000) / 10000;
+      const duur = (new Date(c.endedAt) - new Date(c.startedAt)) / 60000;
+      if (duur > 0 && duur < 120) m.min = Math.round((m.min + duur) * 10) / 10;
+      m.n++;
+    });
+    zetProp(sleutel, JSON.stringify(maand));
+    zetProp('KOSTEN_DAG', dag);
+    geteld += lijst.length;
+    dag = volgende;
+  }
+  return geteld + ' gesprekken geteld';
 }
 
 /** Telnyx-tegoed op = alle nummers dood. Elk uur kijken; te laag -> 1 mail per dag. */
@@ -1083,6 +1148,7 @@ function spoedVan(k) { return String(k.TELEFOON || '').replace(/^'/, ''); }
 /** Elk uur: klanten die op een nummer wachten meteen helpen zodra er een nummer is. */
 function uurRonde() {
   try { gesprekkenNalopen(new Date()); } catch (err) { logFout('', 'nalopen', String(err && err.message || err), ''); }
+  try { kostenBijhouden(new Date()); } catch (err) { logFout('', 'kosten', String(err && err.message || err), ''); }
   try { mailWachtrijVersturen(); } catch (err) { logFout('', 'mail-wachtrij', String(err && err.message || err), ''); }
   try { stripePollen(); } catch (err) { logFout('', 'stripe', String(err && err.message || err), ''); }
   try { assistentenBijwerken(false); } catch (err) { logFout('', 'assistenten-bijwerken', String(err && err.message || err), ''); }

@@ -16,6 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Manrope:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="stijl.css">
+<script src="kanaal.js"></script>
 </head>
 <body>
 <div class="wrap">
@@ -95,7 +96,7 @@
     e.preventDefault();
     fout.hidden = true;
     var d = {
-      naam: f.naam.value, vak: f.vak.value, plaats: f.plaats.value, email: f.email.value, spoednummer: f.spoednummer.value,
+      kanaal: (function () { try { return localStorage.getItem('vaklijn-kanaal') || ''; } catch (e) { return ''; } })(), naam: f.naam.value, vak: f.vak.value, plaats: f.plaats.value, email: f.email.value, spoednummer: f.spoednummer.value,
       werktijden: f.werktijden.value, voorrijkosten: f.voorrijkosten.value, website: f.website.value, akkoord: f.akkoord.checked
     };
     var fouten = controle(d);

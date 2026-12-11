@@ -268,6 +268,8 @@ nav.onder .plus svg { width: 24px; height: 24px; }
 
   function geenToegang() { $('app').hidden = true; $('onder').hidden = true; $('ververs').hidden = true; $('geen-toegang').hidden = false; }
   if (!K) { geenToegang(); return; }
+  // Slecht bereik? Laat meteen de laatste stand zien; de nieuwe stand komt erover heen zodra hij binnen is.
+  var bewaard = null; try { bewaard = JSON.parse(localStorage.getItem('vaklijn-data') || 'null'); } catch (e) { bewaard = null; }
 
   // Vraag aan de server via een <script>-tag (werkt overal, ook in Safari en als beginscherm-app).
   function vraag(wat, d, klaar) {
@@ -313,6 +315,7 @@ nav.onder .plus svg { width: 24px; height: 24px; }
     if (k.dagen != null && k.dagen < 0) return { tekst: 'Moet betalen', kleur: 'rood', groep: 'aandacht' };
     if (k.status === 'wacht op nummer') return { tekst: 'Wacht op nummer', kleur: 'geel', groep: 'aandacht' };
     if (k.status === 'doorschakelen') return { tekst: 'Moet nog doorschakelen', kleur: 'blauw', groep: 'aandacht' };
+    if (k.afwezig) return { tekst: 'Op vakantie', kleur: 'blauw', groep: 'werkt' };
     if (/^test/.test(k.status)) return { tekst: 'Test', kleur: 'grijs', groep: 'werkt' };
     return { tekst: 'Werkt', kleur: 'groen', groep: 'werkt' };
   }
@@ -322,9 +325,14 @@ nav.onder .plus svg { width: 24px; height: 24px; }
     $('ververs').classList.add('draait');
     vraag('overzicht', {}, function (r) {
       $('ververs').classList.remove('draait');
-      if (!r) { if (!stil) toast('Geen verbinding. Probeer het zo nog eens.', true); if (!data) $('bijgewerkt').textContent = 'Geen verbinding. Tik rechtsboven om opnieuw te proberen.'; return; }
+      if (!r) {
+        if (!stil) toast('Geen verbinding. Probeer het zo nog eens.', true);
+        $('bijgewerkt').textContent = data ? 'Geen verbinding · je ziet de stand van ' + data.nu + '. Tik rechtsboven om te verversen.' : 'Geen verbinding. Tik rechtsboven om opnieuw te proberen.';
+        return;
+      }
       if (!r.ok) { if (r.fout === 'geen toegang') { try { localStorage.removeItem('vaklijn-k'); } catch (e) {} geenToegang(); } else toast(r.fout || 'Er ging iets mis', true); return; }
       data = r.data; laatsteLaad = Date.now();
+      try { localStorage.setItem('vaklijn-data', JSON.stringify(data)); } catch (e) { /* geen opslag: ook goed */ }
       teken();
     });
   }
@@ -466,6 +474,7 @@ nav.onder .plus svg { width: 24px; height: 24px; }
     if (k.status !== 'gestopt') {
       grid.appendChild(actieKnop('✓ Heeft betaald (1 maand erbij)', 'knop groen breed', 'betaald', k));
       grid.appendChild(k.actief ? actieKnop('⏸ Pauzeren', 'knop breed', 'pauze', k) : actieKnop('▶ Weer aanzetten', 'knop hoofd breed', 'aan', k));
+      if (k.nummer) grid.appendChild(actieKnop('✉️ Uitleg-mail opnieuw sturen', 'knop breed', 'uitleg', k));
     }
     if (k.status !== 'gestopt') {
       var vak = el('div', 'vakantie');
@@ -562,6 +571,9 @@ nav.onder .plus svg { width: 24px; height: 24px; }
   setInterval(function () { if (!document.hidden) laad(true); }, 120000);
 
   $('groet').textContent = groet();
+  if (bewaard && bewaard.klanten && bewaard.waarschuwingen) {
+    try { data = bewaard; teken(); $('bijgewerkt').textContent = 'Stand van ' + data.nu + ' · bezig met verversen…'; } catch (e) { data = null; }
+  }
   laad(false); keuzesLaden();
 })();
 </script>

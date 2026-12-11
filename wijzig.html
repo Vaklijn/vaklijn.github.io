@@ -12,6 +12,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Manrope:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="stijl.css">
+<style>
+#vakantie { margin: 0 0 22px; display: grid; gap: 12px; }
+#vakantie h2 { margin: 0; font: 600 22px Fraunces, Georgia, serif; color: var(--inkt); }
+#vakantie p { margin: 0; }
+button.licht { font: 700 16px var(--tekst); color: var(--inkt); background: transparent; border: 1px solid var(--lijn); border-radius: 14px; padding: 14px 22px; cursor: pointer; width: 100%; }
+button.licht[disabled] { opacity: .65; cursor: wait; }
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -34,6 +41,17 @@
     <h1>Je gegevens</h1>
     <p class="zacht">Pas aan wat niet klopt en klik op Opslaan. Je telefoniste gebruikt het meteen.</p>
     <p class="zacht" id="wie"></p>
+
+    <div class="kaart" id="vakantie">
+      <span class="oog">Vakantie</span>
+      <h2>Even weg?</h2>
+      <p class="zacht" id="v-status">Kies de laatste dag dat je weg bent. Je telefoniste zegt dan tegen bellers tot wanneer je er niet bent, en plant in die dagen niks in.</p>
+      <label>Laatste dag dat je weg bent
+        <input type="date" id="v-tot"></label>
+      <p id="v-fout" class="fout" role="alert" hidden></p>
+      <button class="groot" type="button" id="v-knop">Vakantie aanzetten</button>
+      <button class="licht" type="button" id="v-uit" hidden>Ik ben weer terug</button>
+    </div>
 
     <form id="formulier" novalidate>
       <label>Je vak
@@ -105,6 +123,7 @@
       opties($('werktijden'), r.tijden, r.werktijden, TIJDEN);
       f.plaats.value = r.plaats; f.voorrijkosten.value = r.voorrijkosten; f.spoednummer.value = r.spoednummer; f.email.value = r.email;
       $('wie').textContent = r.naam + (r.nummer ? ' · Vaklijn-nummer ' + r.nummer : '');
+      toonVakantie(r.afwezig || '');
       $('laden').hidden = true; $('stap-formulier').hidden = false;
     });
   }
@@ -114,7 +133,7 @@
     fout.hidden = true;
     var d = { vak: f.vak.value, plaats: f.plaats.value.trim(), werktijden: f.werktijden.value, voorrijkosten: f.voorrijkosten.value.trim(),
       spoednummer: f.spoednummer.value.trim(), email: f.email.value.trim() };
-    var tel = d.spoednummer.replace(/[\s\-().]/g, '').replace(/^\+31/, '0').replace(/^0031/, '0');
+    var tel = d.spoednummer.replace(/[\s\-().]/g, '').replace(/^\+31/, '0').replace(/^0031/, '0').replace(/^00?6/, '06');
     if (d.plaats.length < 2) return toonFout('Vul je plaats in.');
     if (!/^06\d{8}$/.test(tel)) return toonFout('Je 06-nummer klopt niet (10 cijfers, bijvoorbeeld 0612345678).');
     if (!/^[^\s@,]+@[^\s@,]+\.[a-z]{2,}([,;\s]+[^\s@,]+@[^\s@,]+\.[a-z]{2,})*$/i.test(d.email)) return toonFout('Je e-mailadres klopt niet.');
@@ -127,6 +146,32 @@
         : 'Je telefoniste gebruikt je nieuwe gegevens vanaf nu. Je krijgt ook een mail ter bevestiging.', 'Nog iets aanpassen', laad);
     });
   });
+  // ---------- vakantie ----------
+  var MAANDEN = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
+  function iso(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function mooiDatum(s) { var p = s.split('-'); return Number(p[2]) + ' ' + MAANDEN[Number(p[1]) - 1]; }
+  function toonVakantie(tot) {
+    var nu = new Date(); $('v-tot').min = iso(nu); $('v-tot').max = iso(new Date(nu.getTime() + 119 * 86400000));
+    $('v-tot').value = tot; $('v-fout').hidden = true;
+    $('v-uit').hidden = !tot;
+    $('v-knop').textContent = tot ? 'Datum aanpassen' : 'Vakantie aanzetten';
+    $('v-status').textContent = tot ? 'Vakantie staat aan tot en met ' + mooiDatum(tot) + '. Je telefoniste zegt dat tegen bellers en plant in die dagen niks in.'
+      : 'Kies de laatste dag dat je weg bent. Je telefoniste zegt dan tegen bellers tot wanneer je er niet bent, en plant in die dagen niks in.';
+  }
+  function vakantie(tot, knopje) {
+    $('v-fout').hidden = true;
+    if (tot === null) { $('v-fout').textContent = 'Kies eerst een datum.'; $('v-fout').hidden = false; return; }
+    var oud = knopje.textContent; knopje.disabled = true; knopje.textContent = 'Bezig…';
+    vraag('afwezig', { tot: tot }, function (r) {
+      knopje.disabled = false; knopje.textContent = oud;
+      if (!r || !r.ok) { $('v-fout').textContent = (r && r.fout) || 'Dat lukte even niet. Controleer je internet en probeer het nog een keer.'; $('v-fout').hidden = false; return; }
+      toonVakantie(r.afwezig || '');
+      $('v-status').textContent = r.melding + ' Je krijgt ook een mail ter bevestiging.';
+    });
+  }
+  $('v-knop').onclick = function () { vakantie($('v-tot').value || null, $('v-knop')); };
+  $('v-uit').onclick = function () { vakantie('', $('v-uit')); };
+
   function toonFout(t) { fout.textContent = t; fout.hidden = false; fout.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   laad();
 })();

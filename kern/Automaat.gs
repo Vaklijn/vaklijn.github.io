@@ -61,11 +61,11 @@ function automaatPost(actie, p, body) {
 function automaatGet(p) {
   if (p.actie === 'bevestig') return pagina(bevestig(String(p.t || '')));
   // De wijzig-pagina op de website haalt en stuurt gegevens met een <script>-tag (werkt ook in Safari).
-  if (p.actie === 'gegevens' || p.actie === 'wijzig') {
+  if (p.actie === 'gegevens' || p.actie === 'wijzig' || p.actie === 'afwezig') {
     let d = {};
     try { d = JSON.parse(String(p.d || '{}')) || {}; } catch (err) { d = {}; }
     d.k = p.k; d.s = p.s;
-    const r = p.actie === 'gegevens' ? gegevens(d) : wijzig(d);
+    const r = p.actie === 'gegevens' ? gegevens(d) : p.actie === 'afwezig' ? afwezigViaLink(d) : wijzig(d);
     const cb = /^[A-Za-z_$][\w$]{0,40}$/.test(String(p.cb || '')) ? String(p.cb) : '';
     return ContentService.createTextOutput(cb ? cb + '(' + JSON.stringify(r) + ');' : JSON.stringify(r))
       .setMimeType(cb ? ContentService.MimeType.JAVASCRIPT : ContentService.MimeType.JSON);
@@ -136,14 +136,19 @@ function kantoorDoe(wat, d) {
     return { ok: true, melding: r.nummer ? 'Klant staat erin! Nummer: ' + mooiNummer(r.nummer) + '. Hij krijgt de uitleg per mail.'
       : 'Klant staat erin! Er is nog geen vrij nummer: koop er een bij Telnyx, de rest gaat vanzelf.' };
   }
-  if (wat === 'afwezig') { if (!bestaat()) return { ok: false, fout: 'Klant niet gevonden' };
-    const tot = String(d.tot || '').trim();
-    if (tot && !/^\d{4}-\d{2}-\d{2}$/.test(tot)) return { ok: false, fout: 'Kies een datum.' };
-    const vandaag = fmt(new Date(), 'yyyy-MM-dd');
-    if (tot && tot < vandaag) return { ok: false, fout: 'Die datum is al voorbij.' };
-    if (tot && tot > fmt(new Date(Date.now() + 120 * 86400000), 'yyyy-MM-dd')) return { ok: false, fout: 'Maximaal 4 maanden vooruit.' };
-    zetKolom(id, 'AFWEZIG_TOT', tot);
-    return { ok: true, melding: tot ? 'Afwezig gezet. De telefoniste zegt dat hij er tot en met ' + dagWoorden(tot) + ' niet is.' : 'Afwezig weggehaald: alles weer normaal.' }; }
+  if (wat === 'uitleg') {
+    const k = alleKlanten().filter(function (x) { return String(x.KLANT_ID) === id; })[0];
+    if (!k) return { ok: false, fout: 'Klant niet gevonden' };
+    const nr = String(k.NUMMER || '').replace(/^'/, '');
+    if (!nr) return { ok: false, fout: 'Deze klant heeft nog geen nummer.' };
+    if (String(k.STATUS) === 'gestopt') return { ok: false, fout: 'Deze klant is gestopt.' };
+    const c = CacheService.getScriptCache(), sl = 'uitleg:' + id;
+    if (c.get(sl)) return { ok: false, fout: 'Net al gestuurd. Probeer het over 10 minuten opnieuw.' };
+    if (!welkomstMail(k, nr)) return { ok: false, fout: 'Deze klant heeft geen geldig e-mailadres.' };
+    c.put(sl, '1', 600);
+    return { ok: true, melding: 'Uitleg-mail opnieuw gestuurd naar ' + String(k.NOTIFICATIE_DOEL || '').split(',')[0] + '.' };
+  }
+  if (wat === 'afwezig') { if (!bestaat()) return { ok: false, fout: 'Klant niet gevonden' }; return zetAfwezig(id, d.tot, 'hij'); }
   if (wat === 'keuzes') return { ok: true, vakken: VAK_NAMEN, werktijden: WERKTIJD_KEUZES, prijs: AUTO.PRIJS };
   return { ok: false, fout: 'Onbekende actie' };
 }
@@ -189,6 +194,7 @@ function dashboardGegevens(nu) {
   }
   const volg = { 'wacht op nummer': 0, doorschakelen: 1, live: 2, actief: 2, pauze: 3, gestopt: 9 };
   d.klanten.sort(function (a, b) { return (volg[a.status] != null ? volg[a.status] : 5) - (volg[b.status] != null ? volg[b.status] : 5); });
+  try { const w = JSON.parse(prop('MAIL_WACHTRIJ') || '[]').length; if (w) d.waarschuwingen.push(w + (w === 1 ? ' melding wacht' : ' meldingen wachten') + ' op een mail (limiet op): gaat vanzelf elk uur opnieuw'); } catch (err) { /* lege rij */ }
   if (d.fouten.length >= 5) d.waarschuwingen.push(d.fouten.length + ' problemen in de laatste 24 uur: kijk bij Systeem');
   try {
     const b = telnyx('get', '/balance'), bd = b.body && b.body.data;
@@ -453,6 +459,39 @@ function vapiGesprekkenOpruimen(nu) {
   return weg;
 }
 
+/**
+ * Vangnet: elk uur alle gesprekken van het laatste etmaal bij Vapi nalopen.
+ * Kwam een melding niet binnen (server even plat, webhook mislukt), dan wordt hij alsnog verwerkt en gemaild.
+ * Dubbel kan niet: verwerkEindrapport slaat een gesprek over dat al in Meldingen staat.
+ */
+function gesprekkenNalopen(nu) {
+  nu = nu || new Date();
+  const r = vapi('get', '/call?limit=100&createdAtGt=' + encodeURIComponent(new Date(nu.getTime() - 26 * 3600000).toISOString()));
+  if (r.code !== 200) return -1;
+  const lijst = Array.isArray(r.body) ? r.body : ((r.body && r.body.results) || []);
+  const perAssistent = {};
+  alleKlanten().forEach(function (k) { if (k.VAPI_ASSISTANT_ID && String(k.KLANT_ID) !== 'TEST') perAssistent[String(k.VAPI_ASSISTANT_ID)] = String(k.KLANT_ID); });
+  let sh = null; try { sh = blad(TAB.MELDINGEN, KOP_MELDINGEN); } catch (err) { return -1; }
+  let gered = 0;
+  lijst.forEach(function (c) {
+    if (!c || !c.id || c.status !== 'ended') return;
+    const id = perAssistent[String(c.assistantId || '')];
+    if (!id) return;
+    const klaar = new Date(c.endedAt || c.updatedAt || c.createdAt);
+    if (isNaN(klaar.getTime()) || nu.getTime() - klaar.getTime() < 10 * 60000) return; // webhook krijgt eerst 10 minuten
+    if (sh.createTextFinder(String(c.id)).matchEntireCell(true).findNext()) return;
+    const klant = laadKlant(id);
+    if (!klant) return;
+    try {
+      verwerkEindrapport(klant, { type: 'end-of-call-report', endedReason: String(c.endedReason || 'nagelopen'), call: { id: String(c.id), type: String(c.type || '') },
+        customer: c.customer || {}, analysis: c.analysis || {}, artifact: c.artifact || {}, transcript: c.transcript || '' });
+      gered++;
+    } catch (err) { logFout(id, 'nalopen', String(err && err.message || err), String(c.id)); }
+  });
+  if (gered) logFout('', 'nagelopen', gered + (gered === 1 ? ' gesprek' : ' gesprekken') + ' kwam niet vanzelf binnen en is alsnog verwerkt en gemaild', '');
+  return gered;
+}
+
 /** Telnyx-tegoed op = alle nummers dood. Elk uur kijken; te laag -> 1 mail per dag. */
 function telnyxTegoedCheck() {
   if (!prop('TELNYX_SLEUTEL')) return 'geen sleutel';
@@ -677,7 +716,7 @@ function welkomstMail(k, nummer) {
     o.tekst = tekst.concat(['De eerste maand is gratis. Zet je betaling alvast klaar, dan loopt alles daarna vanzelf door. Je kunt elke maand opzeggen.']);
     o.knop = { url: betaalLink(k), tekst: 'Betaling klaarzetten (eerste maand gratis)' };
   }
-  try { o.link = { url: wijzigLink(k), tekst: 'Werktijden, 06-nummer of voorrijkosten veranderen? Klik hier.' }; } catch (err) { /* zonder link is ook goed */ }
+  try { o.link = { url: wijzigLink(k), tekst: 'Op vakantie, of werktijden, 06-nummer of voorrijkosten veranderen? Klik hier.' }; } catch (err) { /* zonder link is ook goed */ }
   return klantMail(k, 'Je Vaklijn-nummer: ' + mooiNummer(nummer), o);
 }
 
@@ -716,6 +755,43 @@ function werktijdKeuzes(k) {
   return lijst;
 }
 
+/**
+ * Vakantie aan of uit. tot = laatste dag weg (JJJJ-MM-DD) of '' = weer terug.
+ * Gebruikt door de kantoor-app (wie = 'hij') en de wijzig-pagina van de vakman zelf (wie = 'je').
+ */
+function zetAfwezig(id, totIn, wie) {
+  const tot = String(totIn || '').trim();
+  if (tot && (!/^\d{4}-\d{2}-\d{2}$/.test(tot) || !parseLokaal(tot, '12:00') || fmt(parseLokaal(tot, '12:00'), 'yyyy-MM-dd') !== tot)) return { ok: false, fout: 'Kies een datum.' };
+  const vandaag = fmt(new Date(), 'yyyy-MM-dd');
+  if (tot && tot < vandaag) return { ok: false, fout: 'Die datum is al voorbij.' };
+  if (tot && tot > fmt(new Date(Date.now() + 120 * 86400000), 'yyyy-MM-dd')) return { ok: false, fout: 'Maximaal 4 maanden vooruit.' };
+  zetKolom(id, 'AFWEZIG_TOT', tot);
+  const zin = wie === 'je' ? 'je er tot en met ' + dagWoorden(tot || vandaag) + ' niet bent' : 'hij er tot en met ' + dagWoorden(tot || vandaag) + ' niet is';
+  return { ok: true, afwezig: tot, melding: tot ? 'Opgeslagen. De telefoniste zegt tegen bellers dat ' + zin + ', en plant in die dagen niks in.'
+    : 'Vakantie uitgezet: alles werkt weer normaal.' };
+}
+
+/** Vakman zet zelf zijn vakantie aan of uit via de link uit zijn mail. */
+function afwezigViaLink(d) {
+  try {
+    const k = klantVanLink(d || {});
+    if (!k) return { ok: false, fout: LINK_KAPOT };
+    const c = CacheService.getScriptCache(), teller = 'afw:' + k.KLANT_ID, keer = Number(c.get(teller) || 0);
+    if (keer >= 20) return { ok: false, fout: 'Je hebt het al vaak aangepast. Probeer het over een uur opnieuw.' };
+    const r = zetAfwezig(String(k.KLANT_ID), d.tot, 'je');
+    if (!r.ok) return r;
+    c.put(teller, String(keer + 1), 3600);
+    try {
+      klantMail(k, r.afwezig ? 'Vakantie staat aan' : 'Vakantie staat uit', { kleur: '#1b355f', label: 'Vaklijn', titel: r.afwezig ? 'Fijne vakantie!' : 'Welkom terug',
+        tekst: [r.melding, 'Heb jij dit niet gedaan? Antwoord dan meteen op deze mail.'] });
+    } catch (err) { logFout(String(k.KLANT_ID), 'mail', String(err && err.message || err), 'afwezig-bevestiging'); }
+    return r;
+  } catch (err) {
+    logFout(String((d && d.k) || ''), 'afwezig', String(err && err.message || err), String(err && err.stack || ''));
+    return { ok: false, fout: 'Er ging iets mis. Er is niks veranderd. Mail ' + AUTO.CONTACT + ', dan regelen we het.' };
+  }
+}
+
 /** Wat de wijzig-pagina laat zien. */
 function gegevens(d) {
   const k = klantVanLink(d || {});
@@ -723,7 +799,7 @@ function gegevens(d) {
   return { ok: true, naam: String(k.KLANT_NAAM || ''), nummer: k.NUMMER ? mooiNummer(String(k.NUMMER).replace(/^'/, '')) : '',
     plaats: String(k.PLAATS || ''), vak: VAKKEN[k.VAK] ? String(k.VAK) : VAK_NAMEN[0], werktijden: String(k.WERKTIJDEN || WERKTIJD_KEUZES[0]),
     voorrijkosten: String(k.VOORRIJKOSTEN || ''), spoednummer: nationaal(spoedVan(k)), email: String(k.NOTIFICATIE_DOEL || ''),
-    vakken: VAK_NAMEN, tijden: werktijdKeuzes(k) };
+    vakken: VAK_NAMEN, tijden: werktijdKeuzes(k), afwezig: (function () { const a = datumTekst(k.AFWEZIG_TOT); return a && a >= fmt(new Date(), 'yyyy-MM-dd') ? a : ''; })() };
 }
 
 /** Klant slaat de wijzig-pagina op: eerst de telefoniste in Vapi bijwerken, pas daarna het spreadsheet. */
@@ -988,6 +1064,8 @@ function spoedVan(k) { return String(k.TELEFOON || '').replace(/^'/, ''); }
 
 /** Elk uur: klanten die op een nummer wachten meteen helpen zodra er een nummer is. */
 function uurRonde() {
+  try { gesprekkenNalopen(new Date()); } catch (err) { logFout('', 'nalopen', String(err && err.message || err), ''); }
+  try { mailWachtrijVersturen(); } catch (err) { logFout('', 'mail-wachtrij', String(err && err.message || err), ''); }
   try { stripePollen(); } catch (err) { logFout('', 'stripe', String(err && err.message || err), ''); }
   try { assistentenBijwerken(false); } catch (err) { logFout('', 'assistenten-bijwerken', String(err && err.message || err), ''); }
   try { telnyxUitgaandRegelen(); } catch (err) { logFout('', 'telnyx-uitgaand', String(err && err.message || err), ''); }

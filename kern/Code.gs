@@ -214,7 +214,9 @@ function maakAfspraak(klant, args, msg) {
       logFout(klant.KLANT_ID, 'agenda', 'createEvent mislukt: ' + (err.message || err), JSON.stringify(args));
       return meldTerugbellen(klant, naam, telefoon, adres, probleem, callId, 'agenda gaf een fout');
     }
-    blad(TAB.AFSPRAKEN, KOP_AFSPRAKEN).appendRow([new Date(), klant.KLANT_ID, callId, start, tekstCel(naam), "'" + telefoon, tekstCel(adres), tekstCel(probleem), ev.getId(), 'ingepland']);
+    // Vanaf hier staat de afspraak echt in de agenda: een fout in de administratie mag de beller nooit iets anders laten horen.
+    try { blad(TAB.AFSPRAKEN, KOP_AFSPRAKEN).appendRow([new Date(), klant.KLANT_ID, callId, start, tekstCel(naam), "'" + telefoon, tekstCel(adres), tekstCel(probleem), ev.getId(), 'ingepland']); }
+    catch (err) { logFout(klant.KLANT_ID, 'afspraken-tab', 'afspraak staat in agenda, rij schrijven mislukt: ' + (err.message || err), callId); }
     stuurMail(klant, 'Nieuwe afspraak ' + uitspreken(start) + ': ' + naam,
       ['Wanneer:  ' + uitspreken(start), 'Naam:     ' + naam, 'Telefoon: ' + telefoon, 'Adres:    ' + adres, 'Probleem: ' + probleem, '',
         'Staat al in je agenda.']);
@@ -347,8 +349,10 @@ function verwerkEindrapport(klant, msg) {
   const metSlot = lock.tryLock(25000);
   if (!metSlot) logFout(klant.KLANT_ID, 'lock', 'drukte: melding zonder slot verwerkt', callId);
   try {
-    const sh = blad(TAB.MELDINGEN, KOP_MELDINGEN);
-    if (callId && sh.createTextFinder(callId).matchEntireCell(true).findNext()) return; // al verwerkt
+    let sh = null;
+    try { sh = blad(TAB.MELDINGEN, KOP_MELDINGEN); } catch (err) { logFout(klant.KLANT_ID, 'meldingen-tab', 'tabblad niet bereikbaar: ' + (err.message || err), callId); }
+    if (sh && callId && sh.createTextFinder(callId).matchEntireCell(true).findNext()) return; // al verwerkt
+    if (!sh) sh = { appendRow: function () { throw new Error('tabblad Meldingen niet bereikbaar'); } };
 
     const a = msg.analysis || {};
     const d = {};
@@ -373,8 +377,9 @@ function verwerkEindrapport(klant, msg) {
     if (!probleem && !samenvatting) controle.push('geen inhoud, lees transcript');
     const leeg = !naam && !probleem && !samenvatting && transcript.length < 40;
 
-    sh.appendRow([new Date(), klant.KLANT_ID, tekstCel(naam), "'" + telefoon, tekstCel(adres), tekstCel(probleem), spoed ? 'JA' : 'nee',
-      tekstCel(afspraak || (voorkeur ? 'voorkeur: ' + voorkeur : '')), tekstCel(samenvatting), controle.join('; '), schoon(msg.endedReason, 60), callId, tekstCel(transcript)]);
+    try { sh.appendRow([new Date(), klant.KLANT_ID, tekstCel(naam), "'" + telefoon, tekstCel(adres), tekstCel(probleem), spoed ? 'JA' : 'nee',
+      tekstCel(afspraak || (voorkeur ? 'voorkeur: ' + voorkeur : '')), tekstCel(samenvatting), controle.join('; '), schoon(msg.endedReason, 60), callId, tekstCel(transcript)]); }
+    catch (err) { logFout(klant.KLANT_ID, 'meldingen-tab', 'rij schrijven mislukt, mail gaat wel: ' + (err.message || err), callId); }
 
     // Eerste gesprek ooit voor deze klant? Dan werkt het doorschakelen (Automaat.gs).
     // Alleen echte telefoontjes tellen (geen testgesprek in het Vapi-dashboard of op de website).
@@ -560,9 +565,45 @@ function stuurMail(klant, onderwerp, regels) {
     mailQuotumCheck();
     return true;
   } catch (err) {
-    logFout(klant.KLANT_ID, 'melding', 'e-mail mislukt: ' + (err.message || err), onderwerp);
+    logFout(klant.KLANT_ID, 'melding', 'e-mail mislukt, staat in de wachtrij: ' + (err.message || err), onderwerp);
+    mailInWachtrij(klant.KLANT_ID, onderwerp, regels);
     return false;
   }
+}
+
+/**
+ * Mail lukte niet (bijvoorbeeld dagelijkse limiet op)? Dan bewaren en elk uur opnieuw proberen.
+ * Zo krijgt de vakman zijn melding altijd, hooguit wat later. Bewaart de laatste 50, maximaal 3 dagen.
+ */
+function mailInWachtrij(klantId, onderwerp, regels) {
+  try {
+    const lock = LockService.getScriptLock(); const slot = lock.tryLock(5000);
+    try {
+      const p = PropertiesService.getScriptProperties();
+      let rij = []; try { rij = JSON.parse(p.getProperty('MAIL_WACHTRIJ') || '[]'); } catch (e) { rij = []; }
+      rij.push({ k: String(klantId), o: String(onderwerp).slice(0, 200), r: (regels || []).filter(function (x) { return x !== null; }).map(function (x) { return String(x).slice(0, 2100); }), t: Date.now() });
+      while (rij.length > 50 || JSON.stringify(rij).length > 8500) rij.shift();
+      p.setProperty('MAIL_WACHTRIJ', JSON.stringify(rij));
+    } finally { if (slot) lock.releaseLock(); }
+  } catch (err) { /* wachtrij mag nooit zelf crashen */ }
+}
+
+/** Uur-ronde: mails uit de wachtrij opnieuw sturen. Geeft het aantal verstuurde mails terug. */
+function mailWachtrijVersturen() {
+  const p = PropertiesService.getScriptProperties();
+  let rij = []; try { rij = JSON.parse(p.getProperty('MAIL_WACHTRIJ') || '[]'); } catch (e) { rij = []; }
+  if (!rij.length) return 0;
+  if (MailApp.getRemainingDailyQuota && MailApp.getRemainingDailyQuota() < 1) return 0; // nog steeds op: volgend uur weer
+  p.deleteProperty('MAIL_WACHTRIJ'); // stuurMail zet mislukte mails zelf weer terug in de rij
+  let gestuurd = 0;
+  rij.forEach(function (m) {
+    if (Date.now() - m.t > 3 * 86400000) { logFout(m.k, 'melding', 'mail na 3 dagen opgegeven', m.o); return; }
+    const k = laadKlant(m.k);
+    if (!k) return;
+    const r = m.r.slice(); r.push('', '(Deze melding komt later dan normaal: de mail lukte eerst niet.)');
+    if (stuurMail(k, m.o, r)) gestuurd++;
+  });
+  return gestuurd;
 }
 
 /** Google stuurt maar een beperkt aantal mails per dag. Bijna op? Dan 1 waarschuwing per dag, zodat er geen meldingen verloren gaan. */
@@ -705,6 +746,7 @@ function normaliseerTelefoon(v) {
   if (!s) return '';
   s = s.replace(/[^\d+]/g, '');
   if (s.indexOf('00') === 0) s = '+' + s.slice(2);
+  if (/^\+310\d{9}$/.test(s)) s = '+31' + s.slice(4); // "+31 (0)6 ..." of "0031 06 ..."
   if (/^0\d{9}$/.test(s)) s = '+31' + s.slice(1);
   if (/^\+31\d{9}$/.test(s)) return s;
   if (/^\+(?!31)[1-9]\d{7,14}$/.test(s)) return s;

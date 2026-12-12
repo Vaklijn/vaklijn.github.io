@@ -157,7 +157,7 @@ function maakKlantKern(f) {
       const rij = { KLANT_ID: id, KLANT_NAAM: naam, KLANT_NAAM_KORT: kort, SLEUTEL: geheim, AGENDA_ID: agendaId,
         NOTIFICATIE_DOEL: email, SPOED_TREFWOORDEN: vak.SPOED_TREFWOORDEN, WERKTIJDEN: werktijden,
         AFSPRAAK_DUUR_MIN: vak.DUUR, ACTIEF: 'ja', VAPI_ASSISTANT_ID: body.id, VAK: vakNaam, PRIJS: prijs, PLAATS: plaats, VOORRIJKOSTEN: euro,
-        BETAALD_TOT: fmt(plusMaand(new Date()), 'yyyy-MM-dd'), TELEFOON: "'" + spoed, STATUS: 'wacht op nummer',
+        BETAALD_TOT: fmt(proefEinde(new Date()), 'yyyy-MM-dd'), TELEFOON: "'" + spoed, STATUS: 'wacht op nummer',
         AANGEMELD: fmt(new Date(), 'yyyy-MM-dd'), BRON: f.bron === 'website' ? 'website' : 'handmatig' };
       sh.appendRow(kop.map(function (k) { return rij[k] !== undefined ? tekstCel(rij[k]) : ''; }));
       CacheService.getScriptCache().remove('klant:' + id);

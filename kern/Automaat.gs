@@ -22,6 +22,8 @@ const AUTO = {
   AFKOEL_DAGEN: 30,       // een gestopt nummer gaat pas na zoveel dagen naar een nieuwe klant
   HERINNER_UUR: 48,       // na zoveel uur zonder gesprek: herinnering doorschakelen
   RESPIJT_DAGEN: 7,
+  PROEF_ZONDER_KAART_DAGEN: 7, // met Stripe aan: zoveel dagen om je betaling klaar te zetten, daarna stopt Vaklijn (de gratis maand blijft gratis)
+  MAX_MIN_MAAND: 300,     // eerlijk gebruik: zoveel belminuten per klant per maand. Daarboven krijg jij een mail (de klant wordt niet afgesneden)
   VAPI_MIN_TEGOED: 5,      // onder dit bedrag (dollar) aan Vapi-tegoed krijg je een mail: daarna nemen de telefonistes niet meer op
   TELNYX_MIN_TEGOED: 10,   // onder dit bedrag (in de munt van je Telnyx-account) krijg je een mail om bij te storten       // zoveel dagen na de betaaldatum zonder betaling -> stoppen (alleen met Stripe)
   MAX_PER_UUR: 15,        // maximaal zoveel aanmeldingen per uur (tegen spam)
@@ -203,6 +205,8 @@ function dashboardGegevens(nu) {
     if (status === 'wacht op nummer') d.waarschuwingen.push(namen[id] + ' wacht op een nummer: koop er een bij Telnyx');
     if (status !== 'gestopt' && dagen != null && dagen < 0) d.waarschuwingen.push(namen[id] + ' moet nog betalen: stuur een Tikkie');
     const kk = kostenMaand[id], pr = Number(k.PRIJS) || 0;
+    if (status !== 'gestopt' && kk && Number(kk.min) > AUTO.MAX_MIN_MAAND)
+      d.waarschuwingen.push(namen[id] + ' belt veel: ' + Math.round(kk.min) + ' minuten deze maand (afgesproken: ongeveer ' + AUTO.MAX_MIN_MAAND + '). Bel hem en praat over een hogere prijs.');
     if (status !== 'gestopt' && kk && pr > 0 && Number(kk.usd) > pr * 0.6)
       d.waarschuwingen.push(namen[id] + ' kost deze maand al ongeveer $ ' + Math.round(kk.usd) + ' aan gesprekken, terwijl je € ' + pr + ' vraagt. Kijk of dat klopt (veel spam of lange gesprekken?)');
   });
@@ -288,7 +292,7 @@ function aanmelden(d) {
     MailApp.sendEmail({ to: email, subject: 'Bevestig je aanmelding bij Vaklijn', name: 'Vaklijn', replyTo: AUTO.CONTACT,
       body: 'Hoi! Klik op deze link om je telefoniste aan te zetten:\n' + link + '\n\nHeb jij je niet aangemeld? Dan kun je deze mail negeren.',
       htmlBody: mailKaart({ kleur: '#1b355f', label: 'Vaklijn', titel: 'Nog één klik', knop: { url: link, tekst: 'Zet mijn telefoniste aan' },
-        tekst: ['Hoi! Je hebt je aangemeld voor Vaklijn met ' + naam + '.', 'Klik op de knop. Daarna staat je telefoniste meteen klaar en krijg je je eigen nummer.',
+        tekst: ['Hoi! Je hebt je aangemeld voor Vaklijn met ' + naam + '.', 'Klik op de knop. Daarna zetten we je telefoniste voor je klaar en krijg je je eigen nummer, meestal binnen 1 werkdag.',
           'Heb jij je niet aangemeld? Dan kun je deze mail negeren.'], voet: 'Vaklijn · ' + AUTO.CONTACT }) });
     return { ok: true };
   } catch (err) {
@@ -568,6 +572,23 @@ function vapiGesprekken(van, tot) {
  * Wat kosten de gesprekken per klant? Elke dag de kosten van gisteren optellen (Vapi rekent in dollars).
  * Zo zie je in de kantoor-app of een klant winst oplevert. Lukt het niet, dan het volgende uur opnieuw.
  */
+/** Eerlijk gebruik: boven AUTO.MAX_MIN_MAAND belminuten krijgt Rayan 1 mail per klant per maand. De klant wordt NIET afgesneden. */
+function eerlijkGebruikCheck(maandTekst, maand) {
+  const namen = {};
+  alleKlanten().forEach(function (k) { namen[String(k.KLANT_ID)] = String(k.KLANT_NAAM_KORT || k.KLANT_NAAM || k.KLANT_ID); });
+  Object.keys(maand).forEach(function (id) {
+    if (!namen[id]) return;
+    const m = maand[id];
+    if (!(Number(m.min) > AUTO.MAX_MIN_MAAND)) return;
+    const sl = 'eerlijk:' + id + ':' + maandTekst;
+    if (prop(sl)) return;
+    zetProp(sl, maandTekst + '-01');
+    beheerMail('📞 ' + namen[id] + ' belt veel: ' + Math.round(m.min) + ' minuten deze maand',
+      ['Afspraak in de voorwaarden: ongeveer ' + AUTO.MAX_MIN_MAAND + ' belminuten per maand zit erbij.', 'Deze klant zit nu op ' + Math.round(m.min) + ' minuten (' + m.n + ' gesprekken, kosten ongeveer $ ' + (Number(m.usd) || 0).toFixed(2) + ').',
+       'Je hoeft niks te doen. Wordt het structureel veel, bel de klant en spreek een hogere prijs af. Controleer ook of het geen spam of een vastlopend gesprek is.']);
+  });
+}
+
 function kostenBijhouden(nu) {
   nu = nu || new Date();
   const gisteren = fmt(new Date(nu.getTime() - 86400000), 'yyyy-MM-dd');
@@ -594,6 +615,7 @@ function kostenBijhouden(nu) {
       m.n++;
     });
     zetProp(sleutel, JSON.stringify(maand));
+    try { eerlijkGebruikCheck(dag.slice(0, 7), maand); } catch (err) { logFout('', 'eerlijk-gebruik', String(err && err.message || err), ''); }
     zetProp('KOSTEN_DAG', dag);
     geteld += lijst.length;
     dag = volgende;
@@ -902,11 +924,18 @@ function welkomstMail(k, nummer) {
   const tekst = doorschakelUitleg(nummer);
   const o = { kleur: '#1b355f', label: 'Welkom bij Vaklijn', titel: 'Je telefoniste staat klaar', regels: [['Jouw nummer', mooiNummer(nummer)]], tekst: tekst };
   if (stripeAan() && prop('STRIPE_BETAALLINK')) {
-    o.tekst = tekst.concat(['De eerste maand is gratis. Zet je betaling alvast klaar, dan loopt alles daarna vanzelf door. Je kunt elke maand opzeggen.']);
+    o.tekst = tekst.concat(['Zet binnen ' + AUTO.PROEF_ZONDER_KAART_DAGEN + ' dagen je betaling klaar. Daarmee houd je de eerste maand gratis: je betaalt pas na die maand, en je kunt elke maand opzeggen. Zet je niks klaar, dan stopt je telefoniste na ' + AUTO.PROEF_ZONDER_KAART_DAGEN + ' dagen.']);
     o.knop = { url: betaalLink(k), tekst: 'Betaling klaarzetten (eerste maand gratis)' };
   }
   try { o.link = { url: wijzigLink(k), tekst: 'Op vakantie, of werktijden, 06-nummer of voorrijkosten veranderen? Klik hier.' }; } catch (err) { /* zonder link is ook goed */ }
   return klantMail(k, 'Je Vaklijn-nummer: ' + mooiNummer(nummer), o);
+}
+
+/** Tot wanneer loopt de proef bij aanmelden? Met Stripe aan: 7 dagen om je betaling klaar te zetten. Zonder Stripe: de hele gratis maand. */
+function proefEinde(nu) {
+  nu = nu || new Date();
+  if (stripeAan() && prop('STRIPE_BETAALLINK')) return new Date(nu.getTime() + AUTO.PROEF_ZONDER_KAART_DAGEN * 86400000);
+  return plusMaand(nu);
 }
 
 function betaalLink(k) {
@@ -1180,6 +1209,15 @@ function klantBijStripe(veld, waarde) {
   return alleKlanten().filter(function (k) { return String(k[veld]) === String(waarde); })[0] || null;
 }
 
+/** Betaling klaargezet: de hele gratis maand (gerekend vanaf aanmelden) is nu zeker. */
+function gratisMaandVastzetten(k) {
+  const aangemeld = datumTekst(k.AANGEMELD);
+  if (!aangemeld) return;
+  const eind = fmt(plusMaand(parseLokaal(aangemeld, '12:00')), 'yyyy-MM-dd');
+  const nu = datumTekst(vindKlant(String(k.KLANT_ID)).BETAALD_TOT);
+  if (!nu || nu < eind) zetKolom(String(k.KLANT_ID), 'BETAALD_TOT', eind);
+}
+
 function verwerkStripe(type, o) {
   if (type === 'checkout.session.completed') {
     const k = vindKlant(String(o.client_reference_id || ''));
@@ -1188,6 +1226,7 @@ function verwerkStripe(type, o) {
     zetKolom(k.KLANT_ID, 'STRIPE_ABO', String(o.subscription || ''));
     const wacht = prop('stripe-wacht:' + o.customer);
     if (wacht) { zetKolom(k.KLANT_ID, 'BETAALD_TOT', wacht); wisProp('stripe-wacht:' + o.customer); }
+    gratisMaandVastzetten(k);
     klantMail(k, 'Je betaling staat klaar', { kleur: '#1b355f', label: 'Bedankt', titel: 'Alles is geregeld',
       tekst: ['Je betaling staat klaar. Je hoeft verder niks te doen: elke maand gaat het vanzelf.', 'Opzeggen kan altijd, via de link onderaan elke maandmail.'] });
     beheerMail('💳 ' + (k.KLANT_NAAM_KORT || k.KLANT_ID) + ' betaalt automatisch', ['Stripe is gekoppeld voor deze klant.']);
@@ -1298,10 +1337,15 @@ function automaatRonde(nu) {
         const tot = datumTekst(k.BETAALD_TOT);
         if (tot) {
           const dagen = Math.round((parseLokaal(tot, '12:00') - parseLokaal(vandaag, '12:00')) / 86400000);
-          if ((dagen === 7 || dagen === 1) && !prop('betaalherinner:' + id + ':' + dagen)) {
+          const aang = datumTekst(k.AANGEMELD);
+          const kortProef = !!aang && Math.round((parseLokaal(tot, '12:00') - parseLokaal(aang, '12:00')) / 86400000) <= AUTO.PROEF_ZONDER_KAART_DAGEN + 1;
+          const herinnerDagen = kortProef ? (dagen === 4 || dagen === 1) : (dagen === 7 || dagen === 1);
+          if (herinnerDagen && !prop('betaalherinner:' + id + ':' + dagen)) {
             zetProp('betaalherinner:' + id + ':' + dagen, vandaag);
-            klantMail(k, dagen === 1 ? 'Morgen stopt je gratis maand' : 'Nog een week gratis', { kleur: '#1b355f', label: 'Betaling', titel: 'Zet je betaling klaar',
-              tekst: ['Je gratis maand loopt bijna af. Zet je betaling klaar, dan blijft je telefoniste gewoon opnemen.', 'Je betaalt € ' + (Number(k.PRIJS) || AUTO.PRIJS) + ' per maand en kunt elke maand opzeggen.'],
+            const prijsTxt = 'Je betaalt pas na de gratis maand, dan € ' + (Number(k.PRIJS) || AUTO.PRIJS) + ' per maand. Je kunt elke maand opzeggen.';
+            klantMail(k, kortProef ? (dagen === 1 ? 'Morgen stopt je telefoniste' : 'Zet je betaling klaar') : (dagen === 1 ? 'Morgen stopt je gratis maand' : 'Nog een week gratis'), { kleur: '#1b355f', label: 'Betaling', titel: 'Zet je betaling klaar',
+              tekst: kortProef ? ['Je hebt je betaling nog niet klaargezet. Doe dat binnen ' + dagen + (dagen === 1 ? ' dag' : ' dagen') + ', dan houd je je gratis maand en blijft je telefoniste opnemen.', prijsTxt]
+                : ['Je gratis maand loopt bijna af. Zet je betaling klaar, dan blijft je telefoniste gewoon opnemen.', prijsTxt],
               knop: { url: betaalLink(k), tekst: 'Betaling klaarzetten' } });
           }
           if (dagen <= -AUTO.RESPIJT_DAGEN) afsluiten(id, 'niet betaald');
@@ -1457,7 +1501,7 @@ function vraagInstelling(titel, uitleg, sleutel, controle) {
 function koppelStripe() {
   const ui = SpreadsheetApp.getUi();
   if (!vraagInstelling('Stripe 1/3', 'Plak je Stripe "restricted key" (rk_live_...). Die key mag alleen Events lezen.', 'STRIPE_SLEUTEL', /^rk_(live|test)_\w+$/)) return;
-  if (!vraagInstelling('Stripe 2/3', 'Plak je Stripe-betaallink (https://buy.stripe.com/...).', 'STRIPE_BETAALLINK', /^https:\/\/buy\.stripe\.com\/\S+$/)) return;
+  if (!vraagInstelling('Stripe 2/3', 'Plak je Stripe-betaallink (https://buy.stripe.com/...). Let op: zet in Stripe bij deze link een proefperiode van 30 dagen aan, dan betaalt de klant pas na de gratis maand.', 'STRIPE_BETAALLINK', /^https:\/\/buy\.stripe\.com\/\S+$/)) return;
   if (!vraagInstelling('Stripe 3/3', 'Plak de link van je klantenportaal (https://billing.stripe.com/p/login/...).', 'STRIPE_PORTAAL', /^https:\/\/billing\.stripe\.com\/\S+$/)) return;
   if (!prop('STRIPE_VANAF')) zetProp('STRIPE_VANAF', String(Math.floor(Date.now() / 1000) - 3600));
   zorgVoorDagelijkseRonde();
